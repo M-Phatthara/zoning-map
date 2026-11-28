@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-YUe7nRGiM4eZl8MG+zRWzZtpDQcRrE2C63SCVQ5E9yI='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-MsnkI7OrfXjUPNWtRgqDpdFfmDEnViU8Qo6DE1elSHs='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แผนที่ผังเมือง</title>
 <meta name="robots" content="noindex,nofollow">
@@ -408,7 +408,9 @@ function zMatch(z,R){ /* → {m:[ประเภท], how:"fam"|"hatch"|"near"|"
  if(!z||!R)return{m:[],how:""};
  var white=z.name==="ขาว",name=white?z.near:z.name;if(!name)return{m:[],how:""};
  var fam=R.z.filter(function(t){return t.g===name;});
- if(white)return{m:fam,how:fam.length?"fam":""};
+ if(white){ /* พื้นขาวมีกรอบ/เส้นทแยงสีที่ติดใกล้สุด (เช่น อ.3 ร่างบางละมุง 2565 = ขาวกรอบม่วง ภายในแปลงเป็นขาวล้วน) ขึ้นก่อน คู่กับประเภทสีข้างเคียง ระบบไม่เลือกให้ (ถนนข้างพื้นที่สีก็ตกพื้นขาวเหมือนกัน) */
+  var wh=R.z.filter(function(t){var c=parseCol(t.col);return c&&c.b==="ขาว"&&c.h===name;});
+  fam=wh.concat(fam.filter(function(t){return wh.indexOf(t)<0;}));return{m:fam,how:fam.length?"fam":"",wh:wh.length};}
  var hat=R.z.filter(function(t){var c=parseCol(t.col);return c&&c.h===name&&fam.indexOf(t)<0;});
  var sc=function(a){return a.map(function(t){return{t:t,d:colDist(z.rgb,t.col)};}).filter(function(o){return o.d!=null;}).sort(function(a,b){return a.d-b.d;});};
  if(fam.length&&hat.length){var s=sc(fam.concat(hat)),b=s.length?s[0].d:0;return{m:s.filter(function(o){return o.d<=b+8;}).map(function(o){return o.t;}),how:"fam"};}
@@ -500,7 +502,7 @@ function colorBox(z,err,sheets){
  if(err)return h+(err.message==="taint"?"อ่านสีไม่ได้เมื่อเปิดจากไฟล์ในเครื่องโดยตรง ดูสีจากภาพที่ซ้อนอยู่แทน หรือเปิดชุดบนเว็บ":"อ่านสีไม่ได้ (โหลดภาพผังไม่สำเร็จ) ลองแตะจุดเดิมอีกครั้ง");
  if(!z)return h+"จุดนี้อยู่นอกภาพผัง";
  h+='<div class="zv"><span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span><div><span class="zn">'+esc(z.name)+"</span><small>ชื่อสีจากค่าสีในภาพ (ลายเส้นทแยงทำให้สีผสมเพี้ยนได้) ประเภทที่ตรงสัญลักษณ์ของผังดูในกล่องข้อกำหนดด้านล่าง · ความหมายที่พบบ่อย: "+esc(MEANING[z.name]||"-")+"</small></div></div>";
- if(z.name==="ขาว")h+='<div class="w">⚠️ จุดตกบนพื้นขาว มักเป็นแนวถนน แหล่งน้ำ หรือพื้นที่ไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+" ดูภาพว่าแปลงอยู่ฝั่งไหน</div>";
+ if(z.name==="ขาว")h+='<div class="w">⚠️ จุดตกบนพื้นขาว มักเป็นแนวถนน แหล่งน้ำ หรือพื้นที่ไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+" ดูภาพว่าแปลงอยู่ฝั่งไหน · บางผังมีประเภทพื้นขาวมีกรอบ/ลายเส้นสี (เช่น อ.3 ขาวกรอบม่วง) ถ้าจุดอยู่ในกรอบสีที่ภายในเป็นพื้นขาว ดูประเภทในตารางเทียบ</div>";
  else if(z.dist!==null&&z.dist<z.tol)h+='<div class="w">⚠️ ห่างพื้นที่สีอื่น ('+esc(z.near)+") ราว "+z.dist+" ม. น้อยกว่าระยะคลาดของแผนที่ ("+z.tol+" ม.) จุดนี้อาจอยู่อีกสีหนึ่ง ต้องเปิดตัวประกาศยืนยัน</div>";
  else if(z.dist!==null)h+="<small>พื้นที่สีอื่นที่ใกล้สุด: "+esc(z.near)+" ห่างราว "+z.dist+" ม.</small>";
  else h+="<small>ไม่พบพื้นที่สีอื่นในรัศมีที่ตรวจ</small>";
@@ -542,7 +544,7 @@ function ruleBox(p,R,z,err){
  else if(R.st.charAt(0)!=="✅")h+='<div class="w">วิธีอ่านตัวประกาศผังนี้: '+esc(R.st)+" ข้อความอาจเพี้ยนบางคำ ต้องเทียบกับตัวประกาศ</div>";
  R.am.forEach(function(a){h+='<div class="w">⚠️ มีฉบับแก้ไข: '+esc(a.f)+(a.done.length?"<br>รวมในตารางแล้ว: "+esc(a.done.join(", ")):"")+(a.todo.length?"<br>ยังไม่รวม ต้องอ่านคู่กัน "+a.todo.length+" จุด":(a.done.length?"":"<br>ยังไม่รวมในตาราง ต้องอ่านคู่กัน"))+"</div>";});
  var white=!!z&&z.name==="ขาว",name=z?(white?z.near:z.name):null,mt=zMatch(z,R),m=mt.m,rest=R.z.filter(function(t){return m.indexOf(t)<0;}),cs=colsOf(m);
- if(white)h+="<p>จุดอยู่บนพื้นขาว"+(m.length?" แสดงข้อกำหนดของสีที่ติดใกล้สุด ("+esc(name)+") ต้องดูภาพว่าแปลงอยู่ในสีนั้นจริงไหม":"")+"</p>";
+ if(white)h+="<p>จุดอยู่บนพื้นขาว"+(mt.wh?" ผังนี้มีประเภทพื้นขาวมีกรอบ/ลายเส้นสี"+esc(name)+" ("+esc(mpCodes(m.slice(0,mt.wh)))+") จึงแสดงคู่กับประเภทสีที่ติดใกล้สุด ถ้าจุดอยู่ในกรอบสี"+esc(name)+"ที่ภายในเป็นพื้นขาว = ประเภทพื้นขาว ถ้าเป็นถนน/แหล่งน้ำ ให้ดูว่าแปลงอยู่ฝั่งไหน":m.length?" แสดงข้อกำหนดของสีที่ติดใกล้สุด ("+esc(name)+") ต้องดูภาพว่าแปลงอยู่ในสีนั้นจริงไหม":"")+"</p>";
  if(m.length){
   if(mt.how!=="fam")h+='<div class="w">⚠️ สีที่อ่านได้ ('+esc(name)+") ไม่ตรงสีหลักของประเภทใดในผังนี้ "+(mt.how==="hatch"?"แต่ตรงกับสีลายเส้นทแยง (สีในภาพผสมกันจนเพี้ยน)":"ระบบเลือกประเภทที่สีใกล้สุด")+" ต้องเทียบกับสัญลักษณ์ในภาพผัง</div>";
   h+="<p><b>"+(cs.length===1?esc(cs[0])+"ในผังนี้มี "+m.length+" ประเภท":"สีที่อ่านได้ใกล้กับ "+m.length+" ประเภท")+"</b>"+(m.length>1?" ระบบไม่เลือกให้ ให้เทียบชื่อประเภทและหมายเลขบริเวณกับภาพทั้งหน้า":"")+"</p>";
@@ -628,7 +630,7 @@ function zSum(z,err,R,sheets,pending){ /* หน้าสรุป: สีที
   if(pending)h=sw+'<span class="zn">กำลังเทียบสีกับสัญลักษณ์ของผัง…</span>';
   else if(white)h=sw+'<span class="zn">จุดตกบนพื้นขาว</span>';
   else h=sw+'<span class="zn">พื้นที่'+esc(mt.how==="fam"&&cs.length>1?"โทนสี"+name:cs.length&&cs.length<=2?cs.join(" หรือ "):"สี"+name)+"</span>"; /* โทนเดียวกันหลายสัญลักษณ์ (เขียว/เขียวมะกอก/เขียวลายทแยง) แยกด้วยค่าสีไม่ได้ ทดสอบภาพจริงพลาด 2/6 จึงไม่เลือกให้ */
-  if(white)h+='<div class="w">⚠️ มักเป็นถนน แหล่งน้ำ หรือไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+"</div>";
+  if(white)h+='<div class="w">⚠️ มักเป็นถนน แหล่งน้ำ หรือไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+(R&&mt.wh?" · หรือเป็นประเภทพื้นขาวมีกรอบสี"+esc(z.near)+" (ในรายการด้านล่าง) ดูภาพผังว่าจุดอยู่ในกรอบหรือไม่":"")+"</div>";
   else if(z.dist!==null&&z.dist<z.tol&&!(R&&m.some(function(t){return t.g===z.near;})))h+='<div class="w">⚠️ ห่างพื้นที่สี'+esc(z.near)+" ราว "+z.dist+" ม. อาจอยู่สีนั้น</div>"; /* สีข้างเคียงเป็นสีเดียวกับที่เทียบได้ = ไม่ต้องเตือน */
   if(R&&name){
    if(m.length){if(mt.how!=="fam")h+='<div class="w">⚠️ สีในภาพผสมกับลายเส้นจนเพี้ยน (อ่านได้ใกล้'+esc(name)+') ระบบเลือกสัญลักษณ์ที่ใกล้สุดของผังนี้ ดูภาพผังยืนยัน</div>';
@@ -920,7 +922,8 @@ function mpForm(msg){
 function mpCodes(m){var u=[];m.forEach(function(t){var c=t.c||t.t||"";if(c&&u.indexOf(c)<0)u.push(c);});return u.length>3?u.slice(0,3).join("/")+"…":u.join("/");}
 function mpCell(d){
  if(!d)return'<td><span class="na">-</span></td>';var z=d.z;if(!z)return'<td class="wn" title="อ่านสีไม่ได้ หรือจุดอยู่นอกภาพผัง">อ่านไม่ได้</td>';
- var white=z.name==="ขาว",warn=white||(z.dist!==null&&z.dist<z.tol),cd=white?"":mpCodes(d.m);
+ var white=z.name==="ขาว",warn=white||(z.dist!==null&&z.dist<z.tol),cd=white?mpCodes(d.m.filter(function(t){var c=parseCol(t.col);return c&&c.b==="ขาว";})):mpCodes(d.m);
+ if(white&&cd)cd+="?"; /* พื้นขาวในกรอบสี (เช่น อ.3) ยังต้องดูภาพยืนยัน */
  var tip=white?"จุดตกบนพื้นขาว (ถนน/แหล่งน้ำ/ไม่กำหนดสี)"+(z.near?" สีใกล้สุด "+z.near+" "+z.dist+" ม.":""):warn?"ห่างพื้นที่สี"+z.near+" "+z.dist+" ม. น้อยกว่าระยะคลาดของแผนที่ ("+z.tol+" ม.)":"";
  return"<td"+(warn?' class="wn" title="'+esc(tip)+'"':"")+'><span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span>'+esc(z.name)+(cd?" · "+esc(cd):"")+(white&&z.near?" (ใกล้"+esc(z.near)+")":"")+(warn?" ⚠️":"")+"</td>";}
 function mpTable(){
