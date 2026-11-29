@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-MsnkI7OrfXjUPNWtRgqDpdFfmDEnViU8Qo6DE1elSHs='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-z1L0CMbCZcEacoVLgHQ14xSXkKsPX23iyTM8A8kQY4E='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แผนที่ผังเมือง</title>
 <meta name="robots" content="noindex,nofollow">
@@ -197,6 +197,8 @@ table.cmp .sw{display:inline-block;width:13px;height:13px;border-radius:3px;vert
     <label id="lCoast" hidden><input type="checkbox" id="cCoast"> ชั้นริมทะเล</label>
     <div class="lg" id="lgCoast" hidden><i style="border-color:#c0392b;border-top-width:6px"></i>กฎกระทรวงห้ามก่อสร้าง (แนวระยะจากชายฝั่ง)</div>
     <div class="lg" id="lgEnv" hidden><i style="border-color:#1f6fb4;border-top-width:6px"></i>เขตคุ้มครองสิ่งแวดล้อม (ประกาศ ทส.)</div>
+    <label id="lNrf" hidden><input type="checkbox" id="cNrf"> ป่าสงวนแห่งชาติ</label>
+    <div class="lg" id="lgNrf" hidden><i style="border-color:#00e676;border-top-style:dashed;border-top-width:3px"></i><span id="lgNrfT">แนวเขตป่าสงวน (กรมป่าไม้ 2562 โดยประมาณ)</span></div>
   </div>
 </div>
 <div class="hint" id="hint">แตะบนแผนที่เพื่อดูว่าจุดนั้นอยู่ผังไหน</div>
@@ -608,6 +610,63 @@ function coastLabel(d){ /* ชื่อสั้นของประกาศ�
  if(d.t.indexOf("ทส.")>=0){var pv=[];(d.n.match(/จังหวัด\S+/g)||[]).forEach(function(s){s="จ."+s.slice(7);if(pv.indexOf(s)<0)pv.push(s);});
   return"เขตคุ้มครองสิ่งแวดล้อม (ประกาศ ทส.) "+pv.join(" ")+" พ.ศ. "+y;}
  var no=(d.n.match(/ฉบับที่ \d+/)||[])[0]||"";return"กฎกระทรวงห้ามก่อสร้าง "+no+" (พ.ศ. "+y+")";}
+/* ---------- ชั้นนอกผังเมือง: ป่าสงวนแห่งชาติ (scripts/build_layer_nrf.py · ไฟล์ย่อยรายช่อง 1 องศา โหลดเฉพาะช่องที่จิ้ม/อยู่บนจอ) ---------- */
+var LAY=Z.layers||[],LCELL={},layR=L.canvas({pane:"lines"}),NRF=null,nrfLayer=null,nrfSeen={},NRF_NEAR=200,NRF_FAR=1000;
+for(var li=0;li<LAY.length;li++)if(LAY[li].id==="nrf")NRF=LAY[li];
+function decRing(a){var o=[],x=0,y=0;for(var i=0;i<a.length;i+=2){x+=a[i];y+=a[i+1];o.push([x/1e5,y/1e5]);}return o;}
+function cellKey(x,y){return Math.floor(x)+"_"+Math.floor(y);}
+function loadCell(Ly,k){ /* ชุดในเครื่อง: <script> ข้อมูล/ชั้น/<id>/<ช่อง>.js · ชุดมือถือ: ไฟล์ gzip เข้ารหัสใน repo แยก (Ly.fc) */
+ var id=Ly.id+"/"+k;if(Ly.cells.indexOf(k)<0)return Promise.resolve(null);if(LCELL[id])return LCELL[id];
+ var p;
+ if(KEY){if(!Ly.fc||!Ly.fc[k]||typeof DecompressionStream==="undefined")return Promise.resolve(null);
+  p=fetchDec(Ly.fc[k]).then(function(b){return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();}).then(function(t){return JSON.parse(t);});}
+ else p=new Promise(function(res,rej){var s=document.createElement("script");s.src=encodeURI("ข้อมูล/ชั้น/"+Ly.id+"/"+k+".js");
+  s.onload=function(){var d=window.ZL&&window.ZL[id];if(d)delete window.ZL[id];res(d||null);};s.onerror=function(){rej(new Error("layer"));};document.head.appendChild(s);});
+ p=p.then(function(d){if(d)d.f.forEach(function(f){f.g=f.g.map(function(poly){return poly.map(decRing);});});return d;});
+ LCELL[id]=p;p.then(null,function(){delete LCELL[id];});return p;}
+function distRings(g,x,y){ /* ระยะ (เมตร โดยประมาณ) จากจุดถึงเส้นแนวเขตที่ใกล้สุด */
+ var best=1e9,kx=111320*Math.cos(y*Math.PI/180),ky=110540;
+ g.forEach(function(poly){poly.forEach(function(r){for(var i=0;i<r.length-1;i++){var ax=(r[i][0]-x)*kx,ay=(r[i][1]-y)*ky,dx=(r[i+1][0]-r[i][0])*kx,dy=(r[i+1][1]-r[i][1])*ky,q=dx*dx+dy*dy,t=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0,px=ax+t*dx,py=ay+t*dy,d=px*px+py*py;if(d<best)best=d;}});});
+ return Math.sqrt(best);}
+function nrfAt(x,y){ /* {hits:[{f,d}] ป่าที่ครอบจุด, near:{f,d}|null ป่านอกจุดที่ใกล้สุดในรัศมี NRF_FAR} · null = โหลดไม่สำเร็จ */
+ if(!NRF)return Promise.resolve(null);
+ return loadCell(NRF,cellKey(x,y)).then(function(d){var R={hits:[],near:null};if(!d)return R;var pad=0.015;
+  d.f.forEach(function(f){if(x<f.b[0]-pad||x>f.b[2]+pad||y<f.b[1]-pad||y>f.b[3]+pad)return;var dd=distRings(f.g,x,y);
+   if(inside(f.g,x,y))R.hits.push({f:f,d:dd});else if(dd<=NRF_FAR&&(!R.near||dd<R.near.d))R.near={f:f,d:dd};});
+  R.hits.sort(function(a,b){return b.d-a.d;});return R;},function(){return null;});}
+function nrfName(f){return esc(f.n)+" <small>(รหัส "+esc(f.c)+" จ."+esc(f.p)+")</small>";}
+function nrfSum(R,full){
+ var h='<div class="cap">ป่าสงวนแห่งชาติ'+(full?" (กรมป่าไม้)":"")+"</div>";
+ if(!R)return h+"โหลดชั้นป่าสงวนไม่สำเร็จ ลองแตะจุดเดิมอีกครั้ง";
+ if(R.hits.length){h+='<b style="color:#1e7d32">อยู่ในเขตป่าสงวนแห่งชาติ</b>'+R.hits.map(function(o){return'<div class="si">'+nrfName(o.f)+" · ห่างแนวเขตเข้าไป "+distTxt(o.d)+" ม.</div>";}).join("");
+  if(R.hits.some(function(o){return o.d<NRF_NEAR;}))h+='<div class="w">⚠️ อยู่ใกล้แนวเขต (น้อยกว่า '+NRF_NEAR+' ม.) แนวเขตจากไฟล์คลาดเคลื่อนได้ ต้องตรวจกับกรมป่าไม้</div>';
+  if(R.hits.length>1)h+='<div class="w">⚠️ แนวเขตป่า '+R.hits.length+" ป่าซ้อนกันที่จุดนี้</div>";}
+ else if(R.near){h+="ไม่อยู่ในเขตป่าสงวน · ป่าที่ใกล้สุด "+nrfName(R.near.f)+" ห่าง <b>"+distTxt(R.near.d)+" ม.</b>";
+  if(R.near.d<NRF_NEAR)h+='<div class="w">⚠️ อยู่ใกล้แนวเขต (น้อยกว่า '+NRF_NEAR+' ม.) แนวเขตจากไฟล์คลาดเคลื่อนได้ ต้องตรวจกับกรมป่าไม้</div>';}
+ else h+="ไม่อยู่ในเขตป่าสงวนแห่งชาติ <small>(ไม่มีแนวเขตป่าสงวนในรัศมี "+(NRF_FAR/1000)+" กม.)</small>";
+ return full?h:h+'<div class="si"><small>แนวเขตโดยประมาณจากไฟล์กรมป่าไม้ (ข้อมูล 2562) ไม่ใช่ผลรังวัด</small></div>';}
+function nrfBox(R){
+ var h=nrfSum(R,1);
+ if(R)(R.hits.length?R.hits.map(function(o){return o.f;}):R.near?[R.near.f]:[]).forEach(function(f){if(f.a)h+='<div class="rs">'+esc(f.n)+" เนื้อที่ตามประกาศ "+f.a.toLocaleString("th-TH")+" ไร่</div>";});
+ h+='<div class="rs">'+esc(NRF.note)+'</div><div class="rs">ที่มา: '+esc(NRF.dtx)+' · <a class="lnk" target="_blank" rel="noopener" href="'+esc(NRF.src)+'">ชุดข้อมูลกรมป่าไม้</a></div>';
+ return h;}
+function nrfCell(R){
+ if(!R)return'<td class="wn">โหลดไม่ได้</td>';
+ if(R.hits.length){var o=R.hits[0],w=o.d<NRF_NEAR;return"<td"+(w?' class="wn" title="ใกล้แนวเขตป่า '+distTxt(o.d)+' ม."':"")+">ใน "+esc(o.f.n)+" ("+esc(o.f.c)+")"+(w?" ⚠️":"")+"</td>";}
+ if(R.near&&R.near.d<NRF_NEAR)return'<td class="wn" title="'+esc(R.near.f.n)+'">นอก ห่าง '+distTxt(R.near.d)+" ม. ⚠️</td>";
+ return'<td>นอก</td>';}
+function nrfDraw(){
+ if(!nrfLayer||!map.hasLayer(nrfLayer))return;var z=map.getZoom(),b=map.getBounds();
+ if(z<8){$("lgNrfT").textContent="ซูมเข้าอีกเพื่อดูแนวเขตป่าสงวน";return;}
+ $("lgNrfT").textContent="แนวเขตป่าสงวน (กรมป่าไม้ 2562 โดยประมาณ)";
+ var ks=[];for(var x=Math.floor(b.getWest());x<=Math.floor(b.getEast());x++)for(var y=Math.floor(b.getSouth());y<=Math.floor(b.getNorth());y++)ks.push(x+"_"+y);
+ ks.slice(0,16).forEach(function(k){loadCell(NRF,k).then(function(d){if(!d||!map.hasLayer(nrfLayer))return;
+  d.f.forEach(function(f){if(nrfSeen[f.c])return;nrfSeen[f.c]=1;L.polygon(ll(f.g),{color:"#00e676",weight:2.6,dashArray:"9 5",fillColor:"#00c853",fillOpacity:0.16,renderer:layR,interactive:false}).addTo(nrfLayer);});},function(){});});}
+if(NRF){$("lNrf").hidden=false;}
+$("cNrf").onchange=function(){var on=this.checked;$("lgNrf").hidden=!on;
+ if(!on){if(nrfLayer)map.removeLayer(nrfLayer);return;}
+ if(!nrfLayer){nrfLayer=L.layerGroup();map.on("moveend",nrfDraw);}
+ nrfLayer.addTo(map);nrfDraw();};
 function coastSum(C,x,y,ad){ /* หน้าสรุป: อยู่ในแนว/บริเวณอะไรเท่านั้น · "" = ห่างทะเล ไม่ต้องแสดง */
  var h='<div class="cap">ริมทะเล</div>';
  if(!C)return h+"โหลดชั้นริมทะเลไม่สำเร็จ ลองแตะจุดเดิมอีกครั้ง";
@@ -813,6 +872,7 @@ function inspect(lat,lng,fly){
  if(drafts.length)s+='<div class="sr"><div class="cap">ร่างผัง (ยังไม่ใช้บังคับ)</div>'+drafts.map(function(p,i){return"<b>"+esc(p.n)+'</b><div id="sD'+i+'">กำลังอ่านสีจากภาพร่าง...</div>';}).join("")+"</div>";
  if(cols.length>=2)s+='<div class="sr"><div class="cap">เทียบผังที่ครอบจุดนี้ ('+cols.length+' ฉบับ)</div><div id="sCmp">กำลังอ่านสีและข้อกำหนดของทุกผัง...</div></div>';
  if(Z.coast)s+='<div class="sr" id="sC"><div class="cap">ริมทะเล</div>กำลังโหลด...</div>';
+ if(NRF)s+='<div class="sr" id="sF"><div class="cap">ป่าสงวนแห่งชาติ</div>กำลังโหลด...</div>';
  if(ad&&ad.o.length)s+='<div class="sr"><div class="cap">ข้อบัญญัติท้องถิ่นห้ามก่อสร้าง</div>'+esc(admLabel(ad))+" มี "+ad.o.length+' ฉบับที่ยังไม่ประกาศเลิกใช้ <small>(ไม่มีแนวเขตในฐานข้อมูล ต้องตรวจว่าจุดอยู่ในเขตท้องถิ่นนั้น)</small><ul>'+ad.o.map(function(i){return"<li>"+esc(ORD[i].n)+"</li>";}).join("")+"</ul></div>";
  s+='<button class="more" data-tab="d">ดูรายละเอียด ข้อกำหนด และตัวประกาศ →</button><div class="foot">ข้อมูลอ้างอิงจากแผนที่ที่วางพิกัดเอง ไม่ใช่ข้อมูลทางราชการ ในรายงานต้องอ้างตัวประกาศ</div>';
  if(r.hit){var rest=r.cover.filter(function(p){return p!==r.hit;}),same=rest.filter(function(p){return p.rk===r.hit.rk;});
@@ -823,6 +883,7 @@ function inspect(lat,lng,fly){
  }else{map.removeLayer(hi);h+='<div class="card"><div class="name">ไม่พบผังที่ครอบจุดนี้</div><p style="margin:0;line-height:1.6">จุดอาจอยู่นอกแนวเขตผังทุกฉบับในฐานข้อมูล (เช่น ในทะเล หรือพื้นที่ที่แผนที่ผังเว้นขาวไว้) ไม่ได้แปลว่าไม่มีข้อกำหนด ควรตรวจกับตัวประกาศของจังหวัดนั้น</p></div>'+sheetCards(r.sheets);}
  h+=ordBox(ad);
  if(Z.coast)h+='<div class="zr" id="cb"><div class="cap">ข้อจำกัดริมทะเล</div>กำลังโหลด...</div>';
+ if(NRF)h+='<div class="zr" id="fb"><div class="cap">ป่าสงวนแห่งชาติ (กรมป่าไม้)</div>กำลังโหลด...</div>';
  h+='<div class="foot">ไม่ใช่ข้อมูลทางราชการ ใช้อ้างอิงประกอบการตรวจเท่านั้น สีและแนวเขตมาจากภาพแผนที่ท้ายประกาศที่นำมาวางพิกัดเอง ในรายงานต้องอ้างตัวประกาศ และยังต้องตรวจข้อกำหนดอื่นที่ซ้อนทับ (กฎหมายควบคุมอาคาร เขตคุ้มครองสิ่งแวดล้อม)<br>ข้อมูล ณ '+thDate(Z.built)+" · "+P.length+" ผัง</div>";
  openPanel("ผลตรวจ ณ จุดที่เลือก",h,s);
  if(cols.length>=2)$("panel").classList.add("wide");
@@ -832,6 +893,7 @@ function inspect(lat,lng,fly){
   function(){if(tok===colorTok&&$("sCmp"))$("sCmp").innerHTML="เทียบผังไม่สำเร็จ ลองแตะจุดเดิมอีกครั้ง";});
  if(Z.coast){loadCoast().then(function(C){if(tok!==colorTok)return;if($("cb"))$("cb").innerHTML=coastBox(C,lng,lat,ad);var q=coastSum(C,lng,lat,ad);if($("sC")){if(q)$("sC").innerHTML=q;else $("sC").remove();}},
   function(){if(tok!==colorTok)return;if($("cb"))$("cb").innerHTML=coastBox(null);if($("sC"))$("sC").innerHTML=coastSum(null);});}
+ if(NRF)nrfAt(lng,lat).then(function(R){if(tok!==colorTok)return;if($("sF"))$("sF").innerHTML=nrfSum(R);if($("fb"))$("fb").innerHTML=nrfBox(R);});
  if(r.hit){var sh=r.sheets;var hp=r.hit,cz=readColorM(hp,lat,lng).then(function(z){if(tok===colorTok){if($("zc"))$("zc").innerHTML=colorBox(z,null,sh);if($("sZ"))$("sZ").innerHTML=zSum(z,null,null,sh,!!hp.rl);}return z;},
   function(e){if(tok===colorTok){if($("zc"))$("zc").innerHTML=colorBox(null,e,sh);if($("sZ"))$("sZ").innerHTML=zSum(null,e,null,sh);}return null;});
   if(hp.rl)Promise.all([cz,loadRules(hp)]).then(function(a){if(tok!==colorTok)return;if($("zr"))$("zr").innerHTML=ruleBox(hp,a[1],a[0]);if(a[0]&&$("sZ"))$("sZ").innerHTML=zSum(a[0],null,a[1],sh);},
@@ -927,8 +989,8 @@ function mpCell(d){
  var tip=white?"จุดตกบนพื้นขาว (ถนน/แหล่งน้ำ/ไม่กำหนดสี)"+(z.near?" สีใกล้สุด "+z.near+" "+z.dist+" ม.":""):warn?"ห่างพื้นที่สี"+z.near+" "+z.dist+" ม. น้อยกว่าระยะคลาดของแผนที่ ("+z.tol+" ม.)":"";
  return"<td"+(warn?' class="wn" title="'+esc(tip)+'"':"")+'><span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span>'+esc(z.name)+(cd?" · "+esc(cd):"")+(white&&z.near?" (ใกล้"+esc(z.near)+")":"")+(warn?" ⚠️":"")+"</td>";}
 function mpTable(){
- var P2=MP.plans,nw=0,h='<div class="cmpW" id="mpRes"><table class="mp"><tr><th>#</th><th>ชื่อ</th><th>ละติจูด</th><th>ลองจิจูด</th>'+P2.map(function(p){var t=rkTag(p);return'<th title="'+esc(p.n)+'">'+esc(shortName(p))+(t?" ("+t+")":"")+"</th>";}).join("")+"</tr>";
- MP.pts.forEach(function(q,i){var cells=P2.map(function(p){return mpCell(q.res&&q.res[p.id]);}).join("");if(cells.indexOf('class="wn"')>=0)nw++;
+ var P2=MP.plans,nw=0,h='<div class="cmpW" id="mpRes"><table class="mp"><tr><th>#</th><th>ชื่อ</th><th>ละติจูด</th><th>ลองจิจูด</th>'+P2.map(function(p){var t=rkTag(p);return'<th title="'+esc(p.n)+'">'+esc(shortName(p))+(t?" ("+t+")":"")+"</th>";}).join("")+(NRF?"<th>ป่าสงวน</th>":"")+"</tr>";
+ MP.pts.forEach(function(q,i){var cells=P2.map(function(p){return mpCell(q.res&&q.res[p.id]);}).join("")+(NRF?nrfCell(q.nrf):"");if(cells.indexOf('class="wn"')>=0)nw++;
   h+='<tr class="pt" data-i="'+i+'"><td>'+(i+1)+"</td><td>"+esc(q.n||"")+"</td><td>"+q.lat.toFixed(6)+"</td><td>"+q.lng.toFixed(6)+"</td>"+cells+"</tr>";});
  h+="</table></div>";
  return'<p style="margin:0 0 6px"><b>'+MP.pts.length+" จุด</b>"+(MP.bad?" (ข้าม "+MP.bad+" บรรทัดที่ไม่มีพิกัด)":"")+" · ผังที่เกี่ยวข้อง "+P2.length+" ฉบับ"+(nw?' · <span style="color:var(--warn)">⚠️ '+nw+" จุดต้องดูซ้ำ (ช่องพื้นเหลือง = ใกล้เส้นแบ่งสี หรือตกบนพื้นขาว ชี้ค้างเพื่อดูเหตุผล)</span>":"")+"</p>"
@@ -947,7 +1009,8 @@ function mpRun(pts){
   if(i>=pts.length){MP.plans=Object.keys(seen).map(function(id){return byId[id];}).sort(function(a,b){return a.rk-b.rk||(seen[b.id]-seen[a.id]);});MP.busy=false;MP.done=true;
    if($("pTitle").textContent===MP.TITLE)mpShow();return;}
   var q=pts[i],r=lookup(q.lng,q.lat),cols=cmpCols(r);q.res={};
-  Promise.all(cols.map(function(p){return cmpData(p,q.lat,q.lng,readColor);})).then(function(D){D.forEach(function(d){q.res[d.p.id]=d;seen[d.p.id]=(seen[d.p.id]||0)+1;});},function(){})
+  var qf=nrfAt(q.lng,q.lat).then(function(R){q.nrf=R;});
+  Promise.all(cols.map(function(p){return cmpData(p,q.lat,q.lng,readColor);})).then(function(D){D.forEach(function(d){q.res[d.p.id]=d;seen[d.p.id]=(seen[d.p.id]||0)+1;});},function(){}).then(function(){return qf;})
    .then(function(){i++;if(tok===MP.tok&&$("mpProg"))$("mpProg").textContent="กำลังตรวจ "+i+" / "+pts.length+" จุด...";next();});}
  next();}
 function mpCsv(){var tb=$("mpRes")&&$("mpRes").querySelector("table");if(!tb)return;
