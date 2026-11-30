@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-nd53QJJhZD/L3cO2RbB8scnLR9JV4O5aD5s2AvK54+w='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-0QRexrbOuPAeajTXWkzuGKzJ1Xpzn44E0HBAsnKZ8QU='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แผนที่ผังเมือง</title>
 <meta name="robots" content="noindex,nofollow">
@@ -248,10 +248,11 @@ function boot(){
  useKey(b64(saved)).then(start,function(){forget();showLock();});}
 /* ภาพซ้อน: โหมดในเครื่องใช้ไฟล์ตรง · โหมดล็อกโหลดไฟล์เข้ารหัส ถอดเป็น blob แล้วค่อยวางบนแผนที่ */
 var mapRef=null;
+function fpath(e){return e.indexOf("/")>=0?e+".bin":"f/"+e+".bin";} /* ภาพผังของชุดมือถืออยู่ repo แยก: ช่องไฟล์เก็บ path เต็ม "../zoning-img1/f/<ชื่อ>" */
 function mkOverlay(local,enc,b,opts){
  if(!KEY)return L.imageOverlay(encodeURI(local),b,opts).addTo(mapRef);
  var o=L.imageOverlay(BLANK,b,opts);
- fetchDec("f/"+enc+".bin").then(function(buf){if(o._dead)return;o._blob=URL.createObjectURL(new Blob([buf],{type:"image/webp"}));o.setUrl(o._blob);o.addTo(mapRef);},function(){if(!o._dead)o.fire("error");});
+ fetchDec(fpath(enc)).then(function(buf){if(o._dead)return;o._blob=URL.createObjectURL(new Blob([buf],{type:"image/webp"}));o.setUrl(o._blob);o.addTo(mapRef);},function(){if(!o._dead)o.fire("error");});
  return o;}
 function dropOverlay(o){o._dead=1;if(mapRef.hasLayer(o))mapRef.removeLayer(o);if(o._blob){URL.revokeObjectURL(o._blob);o._blob=null;}}
 
@@ -426,7 +427,7 @@ function tolOf(p){var n=[100,p.err||0,10*(p.px||0)],m,a=/±\s*\d+[–-](\d+)\s*�
  while((m=a.exec(p.note)))n.push(+m[1]);while((m=b.exec(p.note)))n.push(+m[1]);return Math.round(Math.max.apply(null,n));}
 function loadImg(local,enc){return new Promise(function(res,rej){
  function go(src,blob){var im=new Image();im.onload=function(){res({im:im,blob:blob});};im.onerror=function(){if(blob)URL.revokeObjectURL(blob);rej(new Error("img"));};im.src=src;}
- if(KEY)fetchDec("f/"+enc+".bin").then(function(b){var u=URL.createObjectURL(new Blob([b],{type:"image/webp"}));go(u,u);},rej);else go(encodeURI(local),null);});}
+ if(KEY)fetchDec(fpath(enc)).then(function(b){var u=URL.createObjectURL(new Blob([b],{type:"image/webp"}));go(u,u);},rej);else go(encodeURI(local),null);});}
 function integ(src,w,h){ /* ตารางผลรวมสะสม (w+1)x(h+1) */
  var I=new Float64Array((w+1)*(h+1));for(var y=0;y<h;y++){var row=0;for(var x=0;x<w;x++){row+=src[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+row;}}return I;}
 function boxSum(I,w,h,x,y,r){var xa=Math.max(0,x-r),ya=Math.max(0,y-r),xb=Math.min(w,x+r+1),yb=Math.min(h,y+r+1),W=w+1;
@@ -622,18 +623,27 @@ function loadCell(Ly,k){ /* ชุดในเครื่อง: <script> ข�
   s.onload=function(){var d=window.ZL&&window.ZL[id];if(d)delete window.ZL[id];res(d||null);};s.onerror=function(){rej(new Error("layer"));};document.head.appendChild(s);});
  p=p.then(function(d){if(d)d.f.forEach(function(f){f.g=f.g.map(function(poly){return poly.map(decRing);});});return d;});
  LCELL[id]=p;p.then(null,function(){delete LCELL[id];});return p;}
-function distRings(g,x,y){ /* ระยะ (เมตร โดยประมาณ) จากจุดถึงเส้นแนวเขตที่ใกล้สุด */
- var best=1e9,kx=111320*Math.cos(y*Math.PI/180),ky=110540;
- g.forEach(function(poly){poly.forEach(function(r){for(var i=0;i<r.length-1;i++){var ax=(r[i][0]-x)*kx,ay=(r[i][1]-y)*ky,dx=(r[i+1][0]-r[i][0])*kx,dy=(r[i+1][1]-r[i][1])*ky,q=dx*dx+dy*dy,t=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0,px=ax+t*dx,py=ay+t*dy,d=px*px+py*py;if(d<best)best=d;}});});
+function onBorder(a,b,cb){return cb&&((a[0]===b[0]&&(a[0]===cb[0]||a[0]===cb[0]+1))||(a[1]===b[1]&&(a[1]===cb[1]||a[1]===cb[1]+1)));}
+function distRings(g,x,y,cb){ /* ระยะ (เมตร โดยประมาณ) จากจุดถึงเส้นแนวเขตที่ใกล้สุด · cb = ช่องของรูปที่ตัดตามขอบช่อง (ข้ามเส้นขอบช่อง) */
+ var best=1e18,kx=111320*Math.cos(y*Math.PI/180),ky=110540;
+ g.forEach(function(poly){poly.forEach(function(r){for(var i=0;i<r.length-1;i++){if(onBorder(r[i],r[i+1],cb))continue;var ax=(r[i][0]-x)*kx,ay=(r[i][1]-y)*ky,dx=(r[i+1][0]-r[i][0])*kx,dy=(r[i+1][1]-r[i][1])*ky,q=dx*dx+dy*dy,t=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0,px=ax+t*dx,py=ay+t*dy,d=px*px+py*py;if(d<best)best=d;}});});
  return Math.sqrt(best);}
 function layAt(Ly,x,y){ /* {hits:[{f,d}] รูปที่ครอบจุด, near:{f,d}|null รูปนอกจุดที่ใกล้สุดในรัศมี LAY_FAR} · null = โหลดไม่สำเร็จ */
- return loadCell(Ly,cellKey(x,y)).then(function(d){var R={hits:[],near:null};if(!d)return R;var pad=0.015;
-  d.f.forEach(function(f){if(x<f.b[0]-pad||x>f.b[2]+pad||y<f.b[1]-pad||y>f.b[3]+pad)return;var dd=distRings(f.g,x,y);
-   if(inside(f.g,x,y))R.hits.push({f:f,d:dd});else if(dd<=LAY_FAR&&(!R.near||dd<R.near.d))R.near={f:f,d:dd};});
+ var cx=Math.floor(x),cy=Math.floor(y),k0=cx+"_"+cy,ks=[k0];
+ if(Ly.clip){var px=0.012/Math.cos(y*Math.PI/180),py=0.012,dx=[0],dy=[0];
+  if(x-cx<px)dx.push(-1);if(cx+1-x<px)dx.push(1);if(y-cy<py)dy.push(-1);if(cy+1-y<py)dy.push(1);
+  ks=[];dx.forEach(function(a){dy.forEach(function(b){ks.push((cx+a)+"_"+(cy+b));});});}
+ return Promise.all(ks.map(function(k){return loadCell(Ly,k).then(function(d){return{k:k,d:d};});})).then(function(arr){
+  var R={hits:[],near:null},pad=0.015,dm={},fm={},hit={};
+  arr.forEach(function(o){if(!o.d)return;var own=o.k===k0,cb=Ly.clip?o.k.split("_").map(Number):null;
+   o.d.f.forEach(function(f){if(x<f.b[0]-pad||x>f.b[2]+pad||y<f.b[1]-pad||y>f.b[3]+pad)return;var dd=distRings(f.g,x,y,cb);
+    if(!(f.c in dm)||dd<dm[f.c])dm[f.c]=dd;if(!fm[f.c]||own)fm[f.c]=f;if(own&&inside(f.g,x,y))hit[f.c]=1;});});
+  Object.keys(dm).forEach(function(c){var d=dm[c];if(Ly.clip&&d>1200)d=1e9; /* ชั้นตัดช่อง: เกิน 1.2 กม. รู้แค่ว่าไกลกว่า 1 กม. */
+   if(hit[c])R.hits.push({f:fm[c],d:d});else if(d<=LAY_FAR&&(!R.near||d<R.near.d))R.near={f:fm[c],d:d};});
   R.hits.sort(function(a,b){return b.d-a.d;});return R;},function(){return null;});}
 function layAll(x,y){return Promise.all(LAY.map(function(Ly){return layAt(Ly,x,y);}));}
 function zoneOf(Ly){return esc(Ly.n.indexOf("เขต")===0?Ly.n:"เขต"+Ly.n);}
-function dTxt(d){return d>=1000?(d/1000).toFixed(1)+" กม.":distTxt(d)+" ม.";}
+function dTxt(d){return d>=1e8?"มากกว่า 1 กม.":d>=1000?(d/1000).toFixed(1)+" กม.":distTxt(d)+" ม.";}
 function pvNorm(s){return String(s||"").replace(/^จังหวัด/,"").replace(/^จ\./,"").trim();}
 function fName(Ly,f){if(!f.n)return"<small>(ไฟล์ต้นทางไม่มีชื่อ)</small>";return esc(f.n)+" <small>(รหัส "+esc(f.c)+(f.p?" จ."+esc(f.p):"")+")</small>";}
 function pvList(Ly,ad){ /* อุทยาน: ไฟล์แนวเขตไม่มีชื่อ → รายชื่อในจังหวัดของจุดตามรายชื่อกรมอุทยานฯ */
@@ -659,7 +669,7 @@ function layBox(Ly,R,ad){ /* แท็บรายละเอียด: กล�
  return h+'<div class="rs">'+esc(Ly.note)+'</div><div class="rs">ที่มา: '+esc(Ly.dtx)+' · <a class="lnk" target="_blank" rel="noopener" href="'+esc(Ly.src)+'">แหล่งข้อมูล</a></div>';}
 function layCell(Ly,R){ /* ตารางตรวจหลายจุด */
  if(!R)return'<td class="wn">โหลดไม่ได้</td>';
- if(R.hits.length){var o=R.hits[0],w=o.d<LAY_NEAR;return"<td"+(w?' class="wn" title="ใกล้แนวเขต '+distTxt(o.d)+' ม."':"")+">ใน"+(o.f.n?" "+esc(o.f.n)+" ("+esc(o.f.c)+")":"")+(w?" ⚠️":"")+"</td>";}
+ if(R.hits.length){var o=R.hits[0],w=o.d<LAY_NEAR;return"<td"+(w?' class="wn" title="ใกล้แนวเขต '+dTxt(o.d)+'"':"")+">ใน"+(o.f.n?" "+esc(o.f.n)+" ("+esc(o.f.c)+")":"")+(w?" ⚠️":"")+"</td>";}
  if(R.near&&R.near.d<LAY_NEAR)return'<td class="wn" title="'+esc(R.near.f.n||Ly.n)+'">นอก ห่าง '+distTxt(R.near.d)+" ม. ⚠️</td>";
  return"<td>นอก</td>";}
 function layDraw(){ /* วาดแนวเขตของชั้นที่เปิดอยู่ เฉพาะช่องบนจอ (ซูม 8 ขึ้นไป) */
@@ -668,7 +678,14 @@ function layDraw(){ /* วาดแนวเขตของชั้นที่
   if(z<8){t.textContent="ซูมเข้าอีกเพื่อดูแนวเขต";return;}t.textContent=Ly.dtx.split(" (")[0];
   var ks=[];for(var x=Math.floor(b.getWest());x<=Math.floor(b.getEast());x++)for(var y=Math.floor(b.getSouth());y<=Math.floor(b.getNorth());y++)ks.push(x+"_"+y);
   ks.slice(0,16).forEach(function(k){loadCell(Ly,k).then(function(d){if(!d||!map.hasLayer(Ly._grp))return;
-   d.f.forEach(function(f){if(Ly._seen[f.c])return;Ly._seen[f.c]=1;L.polygon(ll(f.g),{color:Ly.col,weight:2.6,dashArray:"9 5",fillColor:Ly.col,fillOpacity:0.12,renderer:layR,interactive:false}).addTo(Ly._grp);});},function(){});});});}
+   var cb=Ly.clip?k.split("_").map(Number):null;
+   d.f.forEach(function(f){var key=cb?f.c+"@"+k:f.c;if(Ly._seen[key])return;Ly._seen[key]=1;
+    if(!cb){L.polygon(ll(f.g),{color:Ly.col,weight:2.6,dashArray:"9 5",fillColor:Ly.col,fillOpacity:0.12,renderer:layR,interactive:false}).addTo(Ly._grp);return;}
+    L.polygon(ll(f.g),{stroke:false,fillColor:Ly.col,fillOpacity:0.12,renderer:layR,interactive:false}).addTo(Ly._grp);
+    var runs=edgeRuns(f.g,cb);if(runs.length)L.polyline(runs,{color:Ly.col,weight:2.6,dashArray:"9 5",renderer:layR,interactive:false}).addTo(Ly._grp);});},function(){});});});}
+function edgeRuns(g,cb){ /* เส้นแนวเขตของรูปที่ตัดตามช่อง โดยตัดช่วงที่ทับขอบช่องออก → [[lat,lng]...] */
+ var out=[];g.forEach(function(poly){poly.forEach(function(r){var run=[];for(var i=0;i<r.length-1;i++){var a=r[i],b=r[i+1];
+  if(onBorder(a,b,cb)){if(run.length>1)out.push(run);run=[];}else{if(!run.length)run.push([a[1],a[0]]);run.push([b[1],b[0]]);}}if(run.length>1)out.push(run);});});return out;}
 LAY.forEach(function(Ly){var w=document.createElement("div");
  w.innerHTML='<label><input type="checkbox" data-lay="'+esc(Ly.id)+'"> '+esc(Ly.n)+'</label><div class="lg" id="lg_'+esc(Ly.id)+'" hidden><i style="border-color:'+esc(Ly.col)+';border-top-style:dashed;border-top-width:3px"></i><span id="lgT_'+esc(Ly.id)+'">'+esc(Ly.dtx.split(" (")[0])+"</span></div>";
  $("layLg").appendChild(w);});
@@ -935,7 +952,7 @@ var vUrl=null;
 function closeViewer(){$("viewer").hidden=true;$("vBody").innerHTML="";if(vUrl){URL.revokeObjectURL(vUrl);vUrl=null;}}
 function openViewer(p){
  closeViewer();$("vTitle").textContent=p.n;$("vBody").innerHTML='<div class="vmsg">กำลังโหลดภาพ...</div>';$("viewer").hidden=false;
- fetchDec("f/"+p.pf+".bin").then(function(buf){
+ fetchDec(fpath(p.pf)).then(function(buf){
   if($("viewer").hidden)return;vUrl=URL.createObjectURL(new Blob([buf],{type:"image/jpeg"}));
   $("vBody").innerHTML='<img id="vImg" alt="">';var im=$("vImg");im.src=vUrl;im.onclick=function(){im.classList.toggle("big");};
  },function(){$("vBody").innerHTML='<div class="vmsg">โหลดภาพไม่ได้ ลองใหม่อีกครั้ง</div>';});}
