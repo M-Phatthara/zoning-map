@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-0QRexrbOuPAeajTXWkzuGKzJ1Xpzn44E0HBAsnKZ8QU='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-OQAilETvfajYKHwBqUgPHf4kSYqY8joOk+JJ1A3OT6c='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แผนที่ผังเมือง</title>
 <meta name="robots" content="noindex,nofollow">
@@ -493,6 +493,10 @@ function readColor(p,lat,lng){
   return analyse(d,cw,chh,fx-x0,fy-y0,mpp,tol);});}
 var colorTok=0,ADM=Z.adm||[],ORD=Z.ord||[];
 function admAt(x,y){for(var i=0;i<ADM.length;i++){var a=ADM[i];if(inB(a.b,x,y)&&inside(a.g,x,y))return a;}return null;}
+/* อำเภอข้างเคียงในรัศมี 300 ม. (เส้นเขตใน data/ขอบเขตอำเภอ.geojson ลดจุดราว 300 ม. จุดใกล้เส้นอาจอยู่อีกอำเภอ/จังหวัด) · 2026-12-02 */
+function admNear(x,y,ad){var out=[],dy=300/111320,dx=dy/Math.cos(y*Math.PI/180);
+ for(var k=0;k<8;k++){var t=k*Math.PI/4,b=admAt(x+dx*Math.cos(t),y+dy*Math.sin(t));if(b&&b!==ad&&out.indexOf(b)<0)out.push(b);}return out;}
+function admNote(x,y,ad){var n=ad?admNear(x,y,ad):[];return n.length?" (ใกล้เขต "+n.map(admLabel).join(", ")+" ไม่เกิน 300 ม. เส้นเขตอำเภอในฐานข้อมูลหยาบ ต้องยืนยันจากโฉนด/LandsMaps)":"";}
 function admLabel(a){return a?(a.pv==="กรุงเทพมหานคร"?"เขต"+a.am+" กรุงเทพฯ":"อ."+a.am+" จ."+a.pv):"";}
 function ordBox(a){
  if(!a||!a.o.length)return"";
@@ -888,7 +892,7 @@ function inspect(lat,lng,fly){
  var r=lookup(lng,lat),c=lat.toFixed(5)+", "+lng.toFixed(5);
  var cols=cmpCols(r),soloWas=solo;if(solo&&!cols.some(function(p){return p.id===solo;}))solo=null; /* ผังที่เลือกไว้ไม่ครอบจุดใหม่ = กลับเป็นปกติ */
  var ad=admAt(lng,lat);
- var h='<div class="coord"><span>พิกัด '+c+(ad?" · "+esc(admLabel(ad)):"")+'</span><a class="lnk" data-copy="'+c+'">คัดลอก</a><a target="_blank" rel="noopener" href="https://www.google.com/maps?q='+lat.toFixed(6)+","+lng.toFixed(6)+'">เปิดใน Google Maps</a></div>';
+ var h='<div class="coord"><span>พิกัด '+c+(ad?" · "+esc(admLabel(ad)+admNote(lng,lat,ad)):"")+'</span><a class="lnk" data-copy="'+c+'">คัดลอก</a><a target="_blank" rel="noopener" href="https://www.google.com/maps?q='+lat.toFixed(6)+","+lng.toFixed(6)+'">เปิดใน Google Maps</a></div>';
  /* หน้าสรุป: อยู่ในขอบเขตกฎหมายอะไรบ้าง (สี / แนวเขต) เท่านั้น · รายละเอียดอยู่แท็บรายละเอียด */
  var s=h+'<div class="sr"><div class="cap">ผังเมือง</div>';
  if(r.hit){var nw=(warnings(r.hit,lng,lat).match(/class="w"/g)||[]).length+(r.cover.some(function(p){return p!==r.hit&&p.rk===r.hit.rk;})?1:0);
@@ -904,9 +908,11 @@ function inspect(lat,lng,fly){
  s+='<button class="more" data-tab="d">ดูรายละเอียด ข้อกำหนด และตัวประกาศ →</button><div class="foot">ข้อมูลอ้างอิงจากแผนที่ที่วางพิกัดเอง ไม่ใช่ข้อมูลทางราชการ ในรายงานต้องอ้างตัวประกาศ</div>';
  if(r.hit){var rest=r.cover.filter(function(p){return p!==r.hit;}),same=rest.filter(function(p){return p.rk===r.hit.rk;});
   h+=card(r.hit,lng,lat,true)+'<div class="zc" id="zc"><div class="cap">สีที่ดิน ณ จุดนี้</div>กำลังอ่านสีจากภาพผัง...</div>'+(r.hit.rl?'<div class="zr" id="zr"><div class="cap">ข้อกำหนดการใช้ที่ดิน</div>กำลังโหลดข้อกำหนด...</div>':"");
-  if(same.length)h+='<div class="w">⚠️ จุดนี้มีผังระดับเดียวกันครอบซ้อนอีกฉบับ ('+same.map(function(p){return esc(p.n);}).join(", ")+') ระบบเลือกฉบับที่ประกาศใหม่กว่าตามหลักทั่วไป ต้องเปิดตัวประกาศทั้งสองฉบับยืนยัน</div>';
+  var border=same.length&&r.hit.lv==="จังหวัด"&&same.every(function(p){return p.lv==="จังหวัด"&&p.pv!==r.hit.pv;}); /* ผังจังหวัดติดกันซ้อนที่แนวเขต: ชั้นผังที่ใช้บังคับให้ผังภาพละเอียดกว่าก่อน ไม่ใช่ฉบับใหม่กว่า (2026-12-02 จุดเขาใหญ่ นครนายก×นครราชสีมา) */
+  if(border)h+='<div class="w">⚠️ จุดนี้อยู่ตรงแนวเขตจังหวัด ผังจังหวัดข้างเคียง ('+same.map(function(p){return esc(p.n);}).join(", ")+') ครอบซ้อนตรงนี้ด้วย แนวเขตผังวาดจากภาพสแกน คลาดได้ราว 100-500 ม. ระบบใช้ผังที่ภาพละเอียดกว่า ต้องตรวจว่าแปลงอยู่จังหวัดไหน (โฉนด/LandsMaps) แล้วใช้ผังของจังหวัดนั้น</div>';
+  else if(same.length)h+='<div class="w">⚠️ จุดนี้มีผังระดับเดียวกันครอบซ้อนอีกฉบับ ('+same.map(function(p){return esc(p.n);}).join(", ")+') ระบบเลือกฉบับที่ประกาศใหม่กว่าตามหลักทั่วไป ต้องเปิดตัวประกาศทั้งสองฉบับยืนยัน</div>';
   h+=sheetCards(r.sheets);hi.setLatLngs(ll(r.hit.g)).addTo(map);
-  if(rest.length){h+="<h3>ผังอื่นที่ครอบจุดนี้ (ไม่ได้ใช้บังคับ ณ จุดนี้ ฉบับเดิม หรือร่าง)</h3>";rest.forEach(function(p){h+=card(p,null,null,false,p.rk>r.hit.rk?"ไม่ใช้ ณ จุดนี้ (มีผังลำดับก่อนครอบ)":"ไม่ใช้ ณ จุดนี้ (มีฉบับใหม่กว่าครอบ)");var di=drafts.indexOf(p);if(di>=0)h+='<div class="zc" id="zd'+di+'"><div class="cap">สีในร่างผัง ณ จุดนี้</div>กำลังอ่านสีจากภาพร่าง...</div>';});}
+  if(rest.length){h+="<h3>ผังอื่นที่ครอบจุดนี้ (ไม่ได้ใช้บังคับ ณ จุดนี้ ฉบับเดิม หรือร่าง)</h3>";rest.forEach(function(p){h+=card(p,null,null,false,p.rk>r.hit.rk?"ไม่ใช้ ณ จุดนี้ (มีผังลำดับก่อนครอบ)":border?"ไม่ใช้ ณ จุดนี้ (ผังจังหวัดข้างเคียง ซ้อนที่แนวเขต)":"ไม่ใช้ ณ จุดนี้ (มีฉบับใหม่กว่าครอบ)");var di=drafts.indexOf(p);if(di>=0)h+='<div class="zc" id="zd'+di+'"><div class="cap">สีในร่างผัง ณ จุดนี้</div>กำลังอ่านสีจากภาพร่าง...</div>';});}
  }else{map.removeLayer(hi);h+='<div class="card"><div class="name">ไม่พบผังที่ครอบจุดนี้</div><p style="margin:0;line-height:1.6">จุดอาจอยู่นอกแนวเขตผังทุกฉบับในฐานข้อมูล (เช่น ในทะเล หรือพื้นที่ที่แผนที่ผังเว้นขาวไว้) ไม่ได้แปลว่าไม่มีข้อกำหนด ควรตรวจกับตัวประกาศของจังหวัดนั้น</p></div>'+sheetCards(r.sheets);}
  h+=ordBox(ad);
  if(Z.coast)h+='<div class="zr" id="cb"><div class="cap">ข้อจำกัดริมทะเล</div>กำลังโหลด...</div>';
