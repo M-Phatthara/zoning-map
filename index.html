@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-z22GgUNJmvVXfuhKLx2k/0/F9zvWmY4KVLc4ExcA6J4='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-FkTDy91JObBu6lb0atENi+r6by6sc8r411OmhHm9phg='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แผนที่ผังเมือง</title>
 <meta name="robots" content="noindex,nofollow">
@@ -98,6 +98,12 @@ h3{font-size:13.5px;margin:14px 0 4px;color:var(--mute)}
 .sr ul{margin:3px 0 0;padding-left:20px}
 .sr .si{margin-top:5px}
 .sr .w{margin:5px 0 0;font-size:13px}
+.ns{font-size:13.5px;line-height:1.55;word-break:break-word}
+.zr .si{border-top:1px solid var(--soft);margin-top:8px;padding-top:8px}
+#sG_nbc small,#fb_bbc small{font-size:13px}
+.sr details.nbc{margin-top:7px}
+details.nbc>summary{color:var(--ink);font-size:13.5px;line-height:1.5}
+details.nbc ul{margin:4px 0;padding-left:20px;font-size:13px;line-height:1.55;word-break:break-word}
 .more{width:100%;font:inherit;font-size:14.5px;border:1px solid var(--acc);color:var(--acc);background:var(--bg);border-radius:10px;padding:9px;cursor:pointer;margin-top:2px}
 .zr{border:1px solid var(--soft);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:#fff;font-size:14px;line-height:1.55}
 .zr details{margin-top:6px}
@@ -431,8 +437,16 @@ function colDist(rgb,col){var c=parseCol(col);if(!c)return null;var p=lab(rgb),b
  PAL[c.b].forEach(function(B){var lb=lab(B),tg=c.h?PAL[c.h]:c.dot?[[255,255,255]]:[B];
   tg.forEach(function(H){var lh=lab(H),k=c.h?0.45:0.4,mid=lb.map(function(v,i){return v+k*(lh[i]-v);});best=Math.min(best,segD(p,lb,mid));});});
  return best;}
+/* ผังที่วัดสีจากช่องสัญลักษณ์ของตัวเองไว้ (p.sw = [[ชื่อสีในตาราง,[r,g,b]],...] · เช่น สงขลา 2569 มีเขียว 3 เฉด เขียวอ่อนอยู่ก้ำกึ่งเหลือง ชื่อสีกลางแยกไม่ออก)
+   ตั้งชื่อทีละพิกเซลตามสัญลักษณ์ที่ใกล้สุด ไม่เข้าพวก (ขอบสีผสม) = "เทา" ซึ่งไม่ถูกนับ */
+function swNamer(sw){var W=sw.map(function(s){return{n:s[0],l:lab(s[1])};});
+ return function(r,g,b){if(colorName(r,g,b)==="ขาว")return"ขาว";var q=lab([r,g,b]),bd=20,bn="เทา";
+  W.forEach(function(w){var d=Math.hypot(q[0]-w.l[0],q[1]-w.l[1],q[2]-w.l[2]);if(d<bd){bd=d;bn=w.n;}});return bn;};}
+function votes(cnt){ /* ชื่อสีที่มีสัดส่วนตั้งแต่ 1 ใน 4 เรียงมากไปน้อย */
+ var k=Object.keys(cnt),s=0;k.forEach(function(n){s+=cnt[n];});return k.filter(function(n){return cnt[n]>=s/4;}).sort(function(a,b){return cnt[b]-cnt[a];});}
 function zMatch(z,R){ /* → {m:[ประเภท], how:"fam"|"hatch"|"near"|""} */
  if(!z||!R)return{m:[],how:""};
+ if(z.alt){var own=[];z.alt.forEach(function(n){R.z.forEach(function(t){if(t.col==="สี"+n)own.push(t);});});if(own.length)return{m:own,how:"fam",own:1};}
  var white=z.name==="ขาว",name=white?z.near:z.name;if(!name)return{m:[],how:""};
  var fam=R.z.filter(function(t){return t.g===name;});
  if(white){ /* พื้นขาวมีกรอบ/เส้นทแยงสีที่ติดใกล้สุด (เช่น อ.3 ร่างบางละมุง 2565 = ขาวกรอบม่วง ภายในแปลงเป็นขาวล้วน) ขึ้นก่อน คู่กับประเภทสีข้างเคียง ระบบไม่เลือกให้ (ถนนข้างพื้นที่สีก็ตกพื้นขาวเหมือนกัน) */
@@ -457,7 +471,8 @@ function integ(src,w,h){ /* ตารางผลรวมสะสม (w+1)x(h+
  var I=new Float64Array((w+1)*(h+1));for(var y=0;y<h;y++){var row=0;for(var x=0;x<w;x++){row+=src[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+row;}}return I;}
 function boxSum(I,w,h,x,y,r){var xa=Math.max(0,x-r),ya=Math.max(0,y-r),xb=Math.min(w,x+r+1),yb=Math.min(h,y+r+1),W=w+1;
  return[I[yb*W+xb]-I[ya*W+xb]-I[yb*W+xa]+I[ya*W+xa],(xb-xa)*(yb-ya)];}
-function analyse(d,w,h,cx,cy,mpp,tol){
+function analyse(d,w,h,cx,cy,mpp,tol,sw,nz){
+ var nameOf=sw?swNamer(sw):colorName,alt=null;
  var N=w*h,R=new Float32Array(N),G=new Float32Array(N),B=new Float32Array(N),A=new Uint8Array(N),MX=new Float32Array(N),i;
  for(i=0;i<N;i++){R[i]=d[4*i];G[i]=d[4*i+1];B[i]=d[4*i+2];A[i]=d[4*i+3]>127?1:0;MX[i]=Math.max(R[i],G[i],B[i]);}
  var k=Math.max(3,Math.round(60/mpp)|1),hk=k>>1,rr=Math.max(2,Math.round(40/mpp));
@@ -475,32 +490,50 @@ function analyse(d,w,h,cx,cy,mpp,tol){
  var r1=smooth(110,null),sm=r1[0],c=r1[1];
  if(hsv(c[0],c[1],c[2])[1]>0.3){r1=smooth(0.7*Math.max(c[0],c[1],c[2]),c);sm=r1[0];c=r1[1];}
  var nw=0,nc=0,j0;for(var y2=Math.max(0,cy-rr);y2<=Math.min(h-1,cy+rr);y2++)for(var x2=Math.max(0,cx-rr);x2<=Math.min(w-1,cx+rr);x2++){j0=y2*w+x2;
-  if(!A[j0]){nw++;continue;}if(MX[j0]<=110)continue;var t0=hsv(R[j0],G[j0],B[j0]);if(t0[2]>0.85&&t0[1]<0.12)nw++;else nc++;}
- var onWhite=nw>=4&&nw>1.2*nc; /* พิกเซลจริงรอบหมุดเป็นขาวมากกว่าสี = แนวถนน/แหล่งน้ำ/สัญลักษณ์ ไม่ใช่สีผสมจากการเบลอ (ภาพผังขาวถูกทำให้โปร่ง) */
+  if(!A[j0]){nw++;continue;}if(MX[j0]<=110)continue;var t0=hsv(R[j0],G[j0],B[j0]);if(sw?nameOf(R[j0],G[j0],B[j0])==="ขาว":t0[2]>0.85&&t0[1]<0.12)nw++;else nc++;}
+ var onWhite=!!nz||nw>=4&&nw>1.2*nc; /* พิกเซลจริงรอบหมุดเป็นขาวมากกว่าสี = แนวถนน/แหล่งน้ำ/สัญลักษณ์ ไม่ใช่สีผสมจากการเบลอ (ภาพผังขาวถูกทำให้โปร่ง) */
  if(onWhite)c=[255,255,255];
  var cname=onWhite?"ขาว":colorName(c[0],c[1],c[2]),cache={},names=new Array(N);
+ var st=Math.max(1,Math.round(10/mpp));
+ function flat(x,y){ /* เนื้อสีเรียบ ไม่ใช่ขอบถนน/ตัวหนังสือ (ขอบผสมออกมาคล้ายเทาอ่อนหรือมะกอก) → ชื่อสี หรือ "" */
+  var j=y*w+x;if(!A[j]||MX[j]<=110||x<st||y<st||x>=w-st||y>=h-st)return"";
+  for(var q=0;q<4;q++){var o=[j-st,j+st,j-st*w,j+st*w][q];if(!A[o]||Math.abs(R[j]-R[o])+Math.abs(G[j]-G[o])+Math.abs(B[j]-B[o])>40)return"";}
+  var n=nameOf(R[j],G[j],B[j]);return n==="ขาว"||n==="เทา"?"":n;}
+ if(sw&&!onWhite)for(var r5=rr;r5<=3*rr&&!alt;r5+=rr){ /* เสียงข้างมากของพิกเซลจริงรอบจุด (ไม่ใช้สีที่เบลอแล้ว: เหลืองปนเขียวจะกลายเป็นเขียวอ่อน) */
+  var vc={},vp={};for(var y5=Math.max(0,cy-r5);y5<=Math.min(h-1,cy+r5);y5++)for(var x5=Math.max(0,cx-r5);x5<=Math.min(w-1,cx+r5);x5++){var j5=y5*w+x5;
+   var n5=flat(x5,y5);if(!n5)continue;vc[n5]=(vc[n5]||0)+1;(vp[n5]=vp[n5]||[]).push(j5);}
+  var v5=votes(vc),n6=0;v5.forEach(function(n){n6+=vc[n];});if(n6>=(r5<3*rr?0.1*(2*r5+1)*(2*r5+1):1)){ /* เนื้อสีเรียบน้อยกว่า 1 ใน 10 = ขยายรัศมี */
+   alt=v5;cname=v5[0];c=[R,G,B].map(function(P){var a=vp[cname].map(function(j){return P[j];}).sort(function(u,v){return u-v;});return a[a.length>>1];});}}
  for(i=0;i<N;i++){var qr=sm[3*i]>>2,qg=sm[3*i+1]>>2,qb=sm[3*i+2]>>2,key=qr*4096+qg*64+qb;
-  if(!(key in cache))cache[key]=colorName(qr*4+2,qg*4+2,qb*4+2);names[i]=cache[key];}
+  if(!(key in cache))cache[key]=nameOf(qr*4+2,qg*4+2,qb*4+2);names[i]=cache[key];}
  var groups={};for(i=0;i<N;i++){var nm=names[i];if(nm!==cname&&nm!=="ขาว"&&nm!=="เทา")groups[nm]=1;}
  var masks={};Object.keys(groups).forEach(function(g){var m=new Uint8Array(N);for(var j=0;j<N;j++)m[j]=names[j]===g?1:0;masks[g]=m;});
  var sh=new Uint8Array(N),any=0;if(!onWhite)for(i=0;i<N;i++)if(names[i]===cname&&Math.hypot(sm[3*i]-c[0],sm[3*i+1]-c[1],sm[3*i+2]-c[2])>80){sh[i]=1;any=1;}
  if(any)masks[cname+" (คนละเฉด)"]=sh;
  var best=null,near="";
+ if(sw){masks={}; /* ระยะถึงสีอื่น: วัดจากเนื้อสีเรียบ นับเมื่อมีเนื้อสีนั้นอย่างน้อยราว 600 ตร.ม. ภายใน 40 ม. ถัดไป (ตัดเศษขอบเส้น) */
+  var DD={},need=Math.max(5,Math.round(600/(mpp*mpp)));if(alt)for(var y7=0;y7<h;y7++)for(var x7=0;x7<w;x7++){var n7=flat(x7,y7);if(n7&&alt.indexOf(n7)<0)(DD[n7]=DD[n7]||[]).push(Math.hypot(x7-cx,y7-cy));}
+  Object.keys(DD).forEach(function(n){var a=DD[n].sort(function(u,v){return u-v;});for(var k7=0;k7+need<=a.length;k7++)if(a[k7+need-1]-a[k7]<=40/mpp){var m7=Math.round(a[k7]*mpp);if(best===null||m7<best){best=m7;near=n;}break;}});}
  Object.keys(masks).forEach(function(g){var m=masks[g],I=integ(m,w,h),e=new Uint8Array(N),x,y,j;
   for(y=hk;y<h-hk;y++)for(x=hk;x<w-hk;x++){if(boxSum(I,w,h,x,y,hk)[0]===k*k)e[y*w+x]=1;}
   var Ie=integ(e,w,h),dd=null;
   for(y=0;y<h;y++)for(x=0;x<w;x++){j=y*w+x;if(!m[j])continue;if(boxSum(Ie,w,h,x,y,hk)[0]>0){var q=(x-cx)*(x-cx)+(y-cy)*(y-cy);if(dd===null||q<dd)dd=q;}}
   if(dd!==null){var dm=Math.round(Math.sqrt(dd)*mpp);if(best===null||dm<best){best=dm;near=g;}}});
+ if(sw&&alt&&!onWhite){ /* แปลงเล็กในภาพหยาบ: เสียงข้างมากรอบจุดเป็นสีข้างเคียง แต่สีตรงจุด (ราว 10 ม.) เป็นคนละโทน → เตือน ไม่เปลี่ยนคำตอบ */
+  var hd=function(a,b){var u=Math.abs(a-b);return Math.min(u,360-u);},m9=[0,0,0],k9=0;
+  for(var y9=Math.max(0,cy-st);y9<=Math.min(h-1,cy+st);y9++)for(var x9=Math.max(0,cx-st);x9<=Math.min(w-1,cx+st);x9++){var j9=y9*w+x9;if(!A[j9]||MX[j9]<=110)continue;m9[0]+=R[j9];m9[1]+=G[j9];m9[2]+=B[j9];k9++;}
+  if(k9){var t9=hsv(m9[0]/k9,m9[1]/k9,m9[2]/k9);if(t9[1]>0.3&&hd(t9[0],hsv(c[0],c[1],c[2])[0])>50){var b9=30;
+   sw.forEach(function(s){var q9=hsv(s[1][0],s[1][1],s[1][2]),e9=hd(q9[0],t9[0]);if(q9[1]>0.3&&s[0]!==cname&&e9<b9){b9=e9;best=0;near=s[0];}});}}}
  if(onWhite){ /* สีที่ติดใกล้สุดจากพิกเซลจริงที่เป็นสีสด แล้วใช้ค่ากลางของสีรอบพิกเซลนั้น */
-  var bd=null,bx=0,by=0;for(var y3=0;y3<h;y3++)for(var x3=0;x3<w;x3++){var j3=y3*w+x3;if(!A[j3]||MX[j3]<150)continue;var t3=hsv(R[j3],G[j3],B[j3]);if(t3[1]<0.15)continue;
+  var bd=null,bx=0,by=0;for(var y3=0;y3<h;y3++)for(var x3=0;x3<w;x3++){var j3=y3*w+x3;if(!A[j3])continue;if(sw){if(!flat(x3,y3))continue;}else{if(MX[j3]<150)continue;var t3=hsv(R[j3],G[j3],B[j3]);if(t3[1]<0.15)continue;}
    var q3=(x3-cx)*(x3-cx)+(y3-cy)*(y3-cy);if(bd===null||q3<bd){bd=q3;bx=x3;by=y3;}}
   if(bd!==null){var d0=Math.sqrt(bd),lim=d0+Math.max(3,Math.round(100/mpp)),cnt={},top="",tn=0;
    for(var y4=Math.max(0,Math.floor(cy-lim));y4<=Math.min(h-1,Math.ceil(cy+lim));y4++)for(var x4=Math.max(0,Math.floor(cx-lim));x4<=Math.min(w-1,Math.ceil(cx+lim));x4++){var j4=y4*w+x4;
-    if(!A[j4]||MX[j4]<150||(x4-cx)*(x4-cx)+(y4-cy)*(y4-cy)>lim*lim)continue;var t4=hsv(R[j4],G[j4],B[j4]);if(t4[1]<0.15)continue;
+    if(!A[j4]||MX[j4]<(sw?111:150)||(x4-cx)*(x4-cx)+(y4-cy)*(y4-cy)>lim*lim)continue;var t4=hsv(R[j4],G[j4],B[j4]);if(!sw&&t4[1]<0.15)continue;
     if(x4<1||y4<1||x4>w-2||y4>h-2)continue;var edge=false;for(var dy4=-1;dy4<=1&&!edge;dy4++)for(var dx4=-1;dx4<=1;dx4++){var jn=j4+dy4*w+dx4;if(A[jn]&&MX[jn]<=110){edge=true;break;}}if(edge)continue; /* พิกเซลติดเส้นดำ = สีเพี้ยน ไม่นับ */
-    var n4=colorName(R[j4],G[j4],B[j4]);cnt[n4]=(cnt[n4]||0)+1;if(cnt[n4]>tn){tn=cnt[n4];top=n4;}}
-   best=Math.round(d0*mpp);near=top;}}
- return{rgb:c.map(Math.round),name:cname,dist:best,near:near,tol:tol};}
+    var n4=sw?flat(x4,y4):colorName(R[j4],G[j4],B[j4]);if(!n4)continue;cnt[n4]=(cnt[n4]||0)+1;if(cnt[n4]>tn){tn=cnt[n4];top=n4;}}
+   best=Math.round(d0*mpp);near=top;if(sw&&tn)alt=votes(cnt);}}
+ return{rgb:c.map(Math.round),name:cname,dist:best,near:near,tol:tol,alt:alt};}
 function readColor(p,lat,lng){
  var full=!!p.t,W=full?p.t.s[0]:p.wh[0],H=full?p.t.s[1]:p.wh[1];
  var w0=p.b[0][1],e0=p.b[1][1],yn=mercY(p.b[1][0]),ys=mercY(p.b[0][0]);
@@ -514,8 +547,17 @@ function readColor(p,lat,lng){
  if(full){var n=p.t.n;p.t.k.forEach(function(k,i){var rc=k.split("_"),tx=+rc[1]*n,ty=+rc[0]*n;if(tx>=x1||ty>=y1||tx+n<=x0||ty+n<=y0)return;
   jobs.push(loadImg("ภาพผัง/"+p.id+"/"+k+".webp",p.t.f?p.t.f[i]:null).then(function(o){draw(o,tx-x0,ty-y0);}));});}
  else jobs.push(loadImg("ภาพผัง/"+p.id+".webp",p.f).then(function(o){draw(o,-x0,-y0);}));
- return Promise.all(jobs).then(function(){var d;try{d=ctx.getImageData(0,0,cw,chh).data;}catch(e){throw new Error("taint");}
-  return analyse(d,cw,chh,fx-x0,fy-y0,mpp,tol);});}
+ /* p.nz = ขอบเขตที่ดินทหาร (พื้นขาว ตัวประกาศไม่กำหนดประเภท): ลบตัวหนังสือ/เส้นชี้ในผืนออกก่อนอ่านสี เพราะขอบเทาจางคล้ายสีวัด
+    จุดในผืน = พื้นขาวเสมอ (z.nz = ชื่อผืน) · จุดนอกผืนแต่ใกล้กว่าระยะคลาด = เตือน */
+ var nzIn="",nzD=null;(p.nz||[]).forEach(function(q){if(inside([q[1]],lng,lat))nzIn=q[0];var e=edgeDist([q[1]],lng,lat);if(nzD===null||e<nzD)nzD=e;});
+ function nzErase(){ctx.globalCompositeOperation="destination-out";p.nz.forEach(function(q){ctx.beginPath();q[1].forEach(function(r){r.forEach(function(c,i){
+  var X=(c[0]-w0)/(e0-w0)*W-x0,Y=(yn-mercY(c[1]))/(yn-ys)*H-y0;if(i)ctx.lineTo(X,Y);else ctx.moveTo(X,Y);});ctx.closePath();});ctx.fill("evenodd");});}
+ return Promise.all(jobs).then(function(){var d;if(p.nz)nzErase();try{d=ctx.getImageData(0,0,cw,chh).data;}catch(e){throw new Error("taint");}
+  var z=analyse(d,cw,chh,fx-x0,fy-y0,mpp,tol,p.sw,nzIn);
+  if(nzIn){z.nz=nzIn;if(z.dist===null||z.dist>=tol){z.dist=null;z.near="";z.alt=null;}}
+  else if(nzD!==null&&z.name!=="ขาว"&&nzD<tol&&(z.dist===null||nzD<z.dist)){z.dist=Math.round(nzD);z.near="ขาว (ที่ดินทหาร ไม่กำหนดประเภท)";}
+  return z;});}
+function nzTxt(z){return z.nz+" (พื้นขาวในแผนผัง) ตัวประกาศไม่กำหนดประเภท"+(z.near?" · ใกล้พื้นที่สี"+z.near+" ราว "+z.dist+" ม. ถ้าแปลงอยู่ริมแนว อาจอยู่สีนั้น":"");}
 var colorTok=0,ADM=Z.adm||[],ORD=Z.ord||[];
 function admAt(x,y){for(var i=0;i<ADM.length;i++){var a=ADM[i];if(inB(a.b,x,y)&&inside(a.g,x,y))return a;}return null;}
 /* อำเภอข้างเคียงในรัศมี 300 ม. (เส้นเขตใน data/ขอบเขตอำเภอ.geojson ลดจุดราว 300 ม. จุดใกล้เส้นอาจอยู่อีกอำเภอ/จังหวัด) · 2026-12-02 */
@@ -533,7 +575,8 @@ function colorBox(z,err,sheets){
  if(err)return h+(err.message==="taint"?"อ่านสีไม่ได้เมื่อเปิดจากไฟล์ในเครื่องโดยตรง ดูสีจากภาพที่ซ้อนอยู่แทน หรือเปิดชุดบนเว็บ":"อ่านสีไม่ได้ (โหลดภาพผังไม่สำเร็จ) ลองแตะจุดเดิมอีกครั้ง");
  if(!z)return h+"จุดนี้อยู่นอกภาพผัง";
  h+='<div class="zv"><span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span><div><span class="zn">'+esc(z.name)+"</span><small>ชื่อสีจากค่าสีในภาพ (ลายเส้นทแยงทำให้สีผสมเพี้ยนได้) ประเภทที่ตรงสัญลักษณ์ของผังดูในกล่องข้อกำหนดด้านล่าง · ความหมายที่พบบ่อย: "+esc(MEANING[z.name]||"-")+"</small></div></div>";
- if(z.name==="ขาว")h+='<div class="w">⚠️ จุดตกบนพื้นขาว มักเป็นแนวถนน แหล่งน้ำ หรือพื้นที่ไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+" ดูภาพว่าแปลงอยู่ฝั่งไหน · บางผังมีประเภทพื้นขาวมีกรอบ/ลายเส้นสี (เช่น อ.3 ขาวกรอบม่วง) ถ้าจุดอยู่ในกรอบสีที่ภายในเป็นพื้นขาว ดูประเภทในตารางเทียบ</div>";
+ if(z.nz)h+='<div class="w">⚠️ '+esc(nzTxt(z))+"</div>";
+ else if(z.name==="ขาว")h+='<div class="w">⚠️ จุดตกบนพื้นขาว มักเป็นแนวถนน แหล่งน้ำ หรือพื้นที่ไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+" ดูภาพว่าแปลงอยู่ฝั่งไหน · บางผังมีประเภทพื้นขาวมีกรอบ/ลายเส้นสี (เช่น อ.3 ขาวกรอบม่วง) ถ้าจุดอยู่ในกรอบสีที่ภายในเป็นพื้นขาว ดูประเภทในตารางเทียบ</div>";
  else if(z.dist!==null&&z.dist<z.tol)h+='<div class="w">⚠️ ห่างพื้นที่สีอื่น ('+esc(z.near)+") ราว "+z.dist+" ม. น้อยกว่าระยะคลาดของแผนที่ ("+z.tol+" ม.) จุดนี้อาจอยู่อีกสีหนึ่ง ต้องเปิดตัวประกาศยืนยัน</div>";
  else if(z.dist!==null)h+="<small>พื้นที่สีอื่นที่ใกล้สุด: "+esc(z.near)+" ห่างราว "+z.dist+" ม.</small>";
  else h+="<small>ไม่พบพื้นที่สีอื่นในรัศมีที่ตรวจ</small>";
@@ -575,13 +618,14 @@ function ruleBox(p,R,z,err){
  else if(R.st.charAt(0)!=="✅")h+='<div class="w">วิธีอ่านตัวประกาศผังนี้: '+esc(R.st)+" ข้อความอาจเพี้ยนบางคำ ต้องเทียบกับตัวประกาศ</div>";
  R.am.forEach(function(a){h+='<div class="w">⚠️ มีฉบับแก้ไข: '+esc(a.f)+(a.done.length?"<br>รวมในตารางแล้ว: "+esc(a.done.join(", ")):"")+(a.todo.length?"<br>ยังไม่รวม ต้องอ่านคู่กัน "+a.todo.length+" จุด":(a.done.length?"":"<br>ยังไม่รวมในตาราง ต้องอ่านคู่กัน"))+"</div>";});
  var white=!!z&&z.name==="ขาว",name=z?(white?z.near:z.name):null,mt=zMatch(z,R),m=mt.m,rest=R.z.filter(function(t){return m.indexOf(t)<0;}),cs=colsOf(m);
- if(white)h+="<p>จุดอยู่บนพื้นขาว"+(mt.wh?" ผังนี้มีประเภทพื้นขาวมีกรอบ/ลายเส้นสี"+esc(name)+" ("+esc(mpCodes(m.slice(0,mt.wh)))+") จึงแสดงคู่กับประเภทสีที่ติดใกล้สุด ถ้าจุดอยู่ในกรอบสี"+esc(name)+"ที่ภายในเป็นพื้นขาว = ประเภทพื้นขาว ถ้าเป็นถนน/แหล่งน้ำ ให้ดูว่าแปลงอยู่ฝั่งไหน":m.length?" แสดงข้อกำหนดของสีที่ติดใกล้สุด ("+esc(name)+") ต้องดูภาพว่าแปลงอยู่ในสีนั้นจริงไหม":"")+"</p>";
+ if(z&&z.nz)h+="<p>⚠️ จุดอยู่ใน"+esc(nzTxt(z))+(m.length?" ข้อกำหนดด้านล่างเป็นของสีที่อยู่ใกล้ ไม่ใช่ของที่ดินทหาร":"")+"</p>";
+ else if(white)h+="<p>จุดอยู่บนพื้นขาว"+(mt.wh?" ผังนี้มีประเภทพื้นขาวมีกรอบ/ลายเส้นสี"+esc(name)+" ("+esc(mpCodes(m.slice(0,mt.wh)))+") จึงแสดงคู่กับประเภทสีที่ติดใกล้สุด ถ้าจุดอยู่ในกรอบสี"+esc(name)+"ที่ภายในเป็นพื้นขาว = ประเภทพื้นขาว ถ้าเป็นถนน/แหล่งน้ำ ให้ดูว่าแปลงอยู่ฝั่งไหน":m.length?" แสดงข้อกำหนดของสีที่ติดใกล้สุด ("+esc(name)+") ต้องดูภาพว่าแปลงอยู่ในสีนั้นจริงไหม":"")+"</p>";
  if(m.length){
   if(mt.how!=="fam")h+='<div class="w">⚠️ สีที่อ่านได้ ('+esc(name)+") ไม่ตรงสีหลักของประเภทใดในผังนี้ "+(mt.how==="hatch"?"แต่ตรงกับสีลายเส้นทแยง (สีในภาพผสมกันจนเพี้ยน)":"ระบบเลือกประเภทที่สีใกล้สุด")+" ต้องเทียบกับสัญลักษณ์ในภาพผัง</div>";
   h+="<p><b>"+(cs.length===1?esc(cs[0])+"ในผังนี้มี "+m.length+" ประเภท":"สีที่อ่านได้ใกล้กับ "+m.length+" ประเภท")+"</b>"+(m.length>1?" ระบบไม่เลือกให้ ให้เทียบชื่อประเภทและหมายเลขบริเวณกับภาพทั้งหน้า":"")+"</p>";
   m.forEach(function(t){h+=ruleType(t,p,m.length===1);});
  }else if(name)h+='<div class="w">⚠️ ไม่พบประเภทที่ใช้สี'+esc(name)+"ในตารางของผังนี้ สีที่อ่านได้อาจคลาด เลือกจากรายการทุกประเภทด้านล่าง</div>";
- else h+="<p>อ่านสี ณ จุดนี้ไม่ได้ เลือกประเภทจากรายการด้านล่างโดยดูสีจากภาพผัง</p>";
+ else if(!(z&&z.nz))h+="<p>อ่านสี ณ จุดนี้ไม่ได้ เลือกประเภทจากรายการด้านล่างโดยดูสีจากภาพผัง</p>";
  if(rest.length)h+='<details class="rall"><summary>'+(m.length?"ประเภทอื่นในผังนี้":"ทุกประเภทในผังนี้")+" ("+rest.length+")</summary>"+rest.map(function(t){return ruleType(t,p,false);}).join("")+"</details>";
  if(R.cut.length)h+='<div class="rs">ประเภทที่ฉบับแก้ไขยกเลิกแล้ว: '+esc(R.cut.join(" · "))+"</div>";
  return h+'<div class="rs">ตารางนี้สกัดจากไฟล์ '+esc(R.file)+" ใช้ค้นและอ่านเร็วเท่านั้น ในเล่มประเมินต้องอ้างตัวประกาศ</div>";}
@@ -641,16 +685,18 @@ function coastLabel(d){ /* ชื่อสั้นของประกาศ�
  var no=(d.n.match(/ฉบับที่ \d+/)||[])[0]||"";return"กฎกระทรวงห้ามก่อสร้าง "+no+" (พ.ศ. "+y+")";}
 /* ---------- ชั้นนอกผังเมือง: ป่าสงวน / อุทยาน / เขตรักษาพันธุ์สัตว์ป่า (scripts/build_layer_<id>.py · ไฟล์ย่อยรายช่อง 1 องศา โหลดเฉพาะช่องที่จิ้ม/อยู่บนจอ) ---------- */
 var LAY=Z.layers||[],LCELL={},layR=L.canvas({pane:"lines"}),LAY_NEAR=200,LAY_FAR=1000;
-function decRing(a){var o=[],x=0,y=0;for(var i=0;i<a.length;i+=2){x+=a[i];y+=a[i+1];o.push([x/1e5,y/1e5]);}return o;}
+function decRing(a,q){q=q>1000?q:1e5;var o=[],x=0,y=0;for(var i=0;i<a.length;i+=2){x+=a[i];y+=a[i+1];o.push([x/q,y/q]);}return o;} /* q = ตัวคูณพิกัดของรูป (map ส่งลำดับมาเป็นตัวที่ 2 จึงกรอง > 1000) */
 LAY.forEach(function(Ly){if(Ly.cov)Ly.covg=Ly.cov.map(function(poly){return poly.map(decRing);});}); /* ชั้นที่ทำแล้วบางพื้นที่ (แนวเวนคืน): นอกพื้นที่นี้ = ยังไม่มีข้อมูล ไม่ใช่ "ไม่อยู่ใน" */
 LAY.forEach(function(Ly){if(Ly.covof&&!Ly.covg){var o=LAY.filter(function(l){return l.id===Ly.covof;})[0];Ly.covg=o&&o.covg?o.covg:[];}}); /* ชั้น กทม. ใช้ขอบเขตร่วมกับ bkr · หาไม่เจอ (เช่น ชุดที่ตัด bkr ออก) = ถือว่ายังไม่มีข้อมูลทุกที่ */
 /* ---------- หมวดชั้น + กลุ่มผลใหม่ (2026-12-12 · scripts/build_layer_bma.py, build_layer_stl.py) ----------
-   grp ว่าง = ป่าไม้ (layGroup) · "exp" = แนวเวนคืน (expGroup) · "law" นิคม/ข้อบัญญัติ · "prj" ถนน/คลอง/ที่พักน้ำตามผัง กทม. · "ref" อ้างอิงอื่น (gGroup)
+   grp ว่าง = ป่าไม้ (layGroup) · "exp" = แนวเวนคืน (expGroup) · "law" นิคม · "nbc" พื้นที่ห้ามก่อสร้าง กทม. (bbc + mrb รวมกล่องเดียว nbcGroup) · "prj" ถนน/คลอง/ที่พักน้ำตามผัง กทม. · "ref" อ้างอิงอื่น (gGroup)
    ฟีเจอร์ ln:1 (หรือชั้น line:1) = แนวเส้นกลางที่ไม่รู้ความกว้าง → บอกแค่ระยะห่าง ไม่บอกว่า "อยู่ใน" */
 function layCat(Ly){return Ly.cat||({exp:"exp",prj:"exp",ref:"ref"})[Ly.grp]||"law";}
-var GRP={law:{cap:"ที่ดินของรัฐและข้อบัญญัติ",foot:"แนวเขตโดยประมาณจากชั้นข้อมูลของรัฐ ไม่ใช่ผลรังวัด ที่มา ปี และข้อกำหนดการใช้ข้อมูลอยู่แท็บรายละเอียด"},
+var GRP={law:{cap:"ที่ดินของรัฐ (นิคม)",foot:"แนวเขตโดยประมาณจากชั้นข้อมูลของรัฐ ไม่ใช่ผลรังวัด ที่มา ปี และข้อกำหนดการใช้ข้อมูลอยู่แท็บรายละเอียด"},
  prj:{cap:"ถนน คลอง และที่พักน้ำตามผังเมืองรวม กทม.",foot:"แนวตามชั้น GIS ของ กทม. ไม่ใช่ผลรังวัด · อยู่ในแนวผังยังไม่ใช่การเวนคืน การเวนคืนจริงต้องมี พ.ร.ฎ. · ร่างผังยังไม่ใช้บังคับ แนวอาจเปลี่ยน"},
  pln:{cap:"ที่โล่งและเขตอนุรักษ์ตามผังเมืองรวม กทม.",foot:"แนวตามชั้น GIS ของ กทม. ไม่ใช่ผลรังวัด · ผัง 2556 ใช้บังคับอยู่ ข้อกำหนดเป็นข้อความย่อ ต้องอ่านตัวบท · ร่างผังยังไม่ใช้บังคับ (ลิงก์อยู่แท็บรายละเอียด)"},
+ nbc:{cap:"พื้นที่ห้ามก่อสร้าง กทม.",foot:"แนวเขตจากชั้น GIS ของ กทม. และที่วาดเองจากแผนที่ท้ายราชกิจจาฯ ไม่ใช่ผลรังวัด · ข้อความย่อใช้คัดกรอง ก่อนอ้างต้องเปิดตัวบท (ลิงก์อยู่แท็บรายละเอียด) · ไม่รวมเขตปลอดภัยในการเดินอากาศ",
+  more:"ห้ามเปลี่ยนการใช้อาคารเดิมให้ขัดข้อห้ามด้วย ไม่ใช่เฉพาะสร้างใหม่ · ฉบับเก่า (ก่อน พ.ศ. 2522) ที่เขียนว่า \"ไม่ได้ใช้วัสดุทนไฟเป็นส่วนใหญ่\" ตีความได้หลายแบบ ให้ถามสำนักงานเขต"},
  ref:{cap:"ข้อมูลอ้างอิงอื่น",foot:"ข้อมูลประกอบการตรวจ ไม่ใช่ข้อกำหนดทางกฎหมาย"}};
 function isLn(Ly,f){return!!(Ly.line||f.ln);}
 function gRule(Ly,f){return Ly.grp==="pln"&&f.fn?'<div class="rs">'+esc(f.fn)+"</div>":"";} /* ที่โล่งผัง 2556: ข้อกำหนดย่อของประเภทแสดงในกล่องผลเลย (ห้ามถม/ระยะเว้น) */
@@ -691,7 +737,7 @@ function gCell(Ly,R){ /* ตารางตรวจหลายจุด */
  if(!R.cov&&!nr)return'<td title="ชั้นนี้มีเฉพาะ'+esc(Ly.covn||"")+'"><span class="na">-</span></td>';
  return"<td>"+(Ly.line?"ไม่ใกล้":"นอก")+"</td>";}
 function mpLayCols(){ /* คอลัมน์ชั้นในตารางหลายจุด: ป่าไม้/แนวเวนคืนแสดงเสมอ · ชั้นอื่นแสดงเมื่อมีจุดอยู่ในพื้นที่ของชั้น หรืออยู่ใน/ใกล้แนว */
- return LAY.map(function(Ly,j){if(!Ly.grp||Ly.grp==="exp")return true;
+ return LAY.map(function(Ly,j){if(!Ly.grp||Ly.grp==="exp")return true;if(Ly.grp==="nbc"&&!nbc1(Ly))return false;
   return MP.pts.some(function(q){var R=q.lay&&q.lay[j];return!!R&&(R.hits.length>0||(!!R.near&&R.near.d<gNear(Ly))||(!!Ly.covg&&Ly.covg.length>0&&R.cov));});});}
 function cellKey(x,y){return Math.floor(x)+"_"+Math.floor(y);}
 function loadCell(Ly,k){ /* ชุดในเครื่อง: <script> ข้อมูล/ชั้น/<id>/<ช่อง>.js · ชุดมือถือ: ไฟล์ gzip เข้ารหัสใน repo แยก (Ly.fc) */
@@ -701,7 +747,7 @@ function loadCell(Ly,k){ /* ชุดในเครื่อง: <script> ข�
   p=fetchDec(Ly.fc[k]).then(function(b){return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();}).then(function(t){return JSON.parse(t);});}
  else p=new Promise(function(res,rej){var s=document.createElement("script");s.src=encodeURI("ข้อมูล/ชั้น/"+Ly.id+"/"+k+".js")+VQ();
   s.onload=function(){var d=window.ZL&&window.ZL[id];if(d)delete window.ZL[id];res(d||null);};s.onerror=function(){rej(new Error("layer"));};document.head.appendChild(s);});
- p=p.then(function(d){if(d)d.f.forEach(function(f){f.g=f.g.map(function(poly){return poly.map(decRing);});});return d;});
+ p=p.then(function(d){if(d)d.f.forEach(function(f){f.g=f.g.map(function(poly){return poly.map(function(r){return decRing(r,f.q);});});});return d;});
  LCELL[id]=p;p.then(null,function(){delete LCELL[id];});return p;}
 function onBorder(a,b,cb){return cb&&((a[0]===b[0]&&(a[0]===cb[0]||a[0]===cb[0]+1))||(a[1]===b[1]&&(a[1]===cb[1]||a[1]===cb[1]+1)));}
 function distRings(g,x,y,cb){ /* ระยะ (เมตร โดยประมาณ) จากจุดถึงเส้นแนวเขตที่ใกล้สุด · cb = ช่องของรูปที่ตัดตามขอบช่อง (ข้ามเส้นขอบช่อง) */
@@ -715,12 +761,76 @@ function layAt(Ly,x,y){ /* {hits:[{f,d}] รูปที่ครอบจุด
   ks=[];dx.forEach(function(a){dy.forEach(function(b){ks.push((cx+a)+"_"+(cy+b));});});}
  return Promise.all(ks.map(function(k){return loadCell(Ly,k).then(function(d){return{k:k,d:d};});})).then(function(arr){
   var R={hits:[],near:null,cov:Ly.covg?inside(Ly.covg,x,y):true},pad=0.015,dm={},fm={},hit={};
-  arr.forEach(function(o){if(!o.d)return;var own=o.k===k0,cb=Ly.clip?o.k.split("_").map(Number):null;
+  if(Ly.grp==="nbc")R.nrs=[]; /* ทุกรูปนอกจุดในรัศมี LAY_FAR (ฉบับซ้อนกันมาก ดูแค่รูปที่ใกล้สุดไม่พอ) */
+  arr.forEach(function(o){if(!o.d)return;var own=o.k===k0;if(o.d.r)R.r=o.d.r;var cb=Ly.clip?o.k.split("_").map(Number):null;
    o.d.f.forEach(function(f){if(x<f.b[0]-pad||x>f.b[2]+pad||y<f.b[1]-pad||y>f.b[3]+pad)return;var dd=distRings(f.g,x,y,cb);
     if(!(f.c in dm)||dd<dm[f.c])dm[f.c]=dd;if(!fm[f.c]||own)fm[f.c]=f;if(own&&inside(f.g,x,y))hit[f.c]=1;});});
   Object.keys(dm).forEach(function(c){var d=dm[c];if(Ly.clip&&d>1200)d=1e9; /* ชั้นตัดช่อง: เกิน 1.2 กม. รู้แค่ว่าไกลกว่า 1 กม. */
+   if(R.nrs&&!hit[c]&&d<=LAY_FAR)R.nrs.push({f:fm[c],d:d});
    if(hit[c])R.hits.push({f:fm[c],d:d});else if(d<=LAY_FAR&&(!R.near||d<R.near.d))R.near={f:fm[c],d:d};});
   R.hits.sort(function(a,b){return b.d-a.d;});return R;},function(){return null;});}
+/* ---------- พื้นที่ห้ามก่อสร้าง กทม. (grp "nbc" · bbc รูปของ กทม. + mrb รูปที่วาดเองจากราชกิจจาฯ · scripts/nobuild_rules.py) 2026-12-24 ----------
+   ช่องของรูป: s ข้อห้ามย่อ · er ความคลาดของแนว ม. · rk ฉบับ (ดู R.r) · rb บริเวณ · cw 1 ใช้ทั้ง กทม. · xz 1 ตัวบทไม่นับพื้นที่นี้ · sup รหัสรูปที่ให้รูปนี้แทน · meta wc = ฉบับที่ใช้ทั้ง กทม. แต่ไม่มีรูป */
+function nbcAll(Rs){ /* รวมผลทุกชั้นของกลุ่ม */
+ var A={sp:[],xz:[],cw:[],nr:[],wc:[],r:{},cov:false,bad:0,covn:""},sup={};
+ LAY.forEach(function(Ly,i){if(Ly.grp!=="nbc")return;var R=Rs&&Rs[i];A.covn=Ly.covn||A.covn;if(!R){A.bad++;return;}if(R.cov)A.cov=true;
+  for(var k in R.r||{})A.r[k]=R.r[k];A.wc=A.wc.concat(Ly.wc||[]);
+  R.hits.forEach(function(o){(o.f.sup||[]).forEach(function(c){sup[c]=1;});(o.f.xz?A.xz:o.f.cw?A.cw:A.sp).push(o);});
+  (R.nrs||[]).forEach(function(o){if(!o.f.xz&&!o.f.cw)A.nr.push(o);});});
+ if(A.cw.length)A.cov=true;if(!A.cov)A.wc=[]; /* รูปค้าปลีกค้าส่ง 2548 คลุมทั้ง กทม. และเลยเส้นขอบเขตของ bkr เล็กน้อย · โดนรูปนี้ = อยู่ในพื้นที่ที่ทำแล้ว */
+ A.sp=A.sp.filter(function(o){return!sup[o.f.c];}).sort(function(a,b){return a.f.a-b.f.a;}); /* เขตเล็ก (เฉพาะกว่า) ขึ้นก่อน */
+ A.nr.sort(function(a,b){return a.d-b.d;});A.nw=A.nr.filter(function(o){return o.d<nbcTol(o.f);});
+ A.n=nbcActs(A.sp).length;return A;}
+function nbcTol(f){return Math.max(30,f.er||0);} /* ใกล้กว่านี้ตัดสินจากแผนที่ไม่ได้ */
+function nbcActs(a){var u=[];a.forEach(function(o){if(u.indexOf(o.f.rk)<0)u.push(o.f.rk);});return u;}
+function nbcSn(A,f){return esc((A.r[f.rk]||{}).sn||f.n);}
+function nbcAr(A,f){var L=A.r[f.rk];return f.rb&&f.rb.length===1&&L&&Object.keys(L.b||{}).length>1?" · "+esc(f.rb[0]):"";}
+function nbcEr(f){return"แนวคลาดได้ราว "+f.er+" ม.";}
+function nbcHit(A,o){return"<b>"+nbcSn(A,o.f)+"</b>"+nbcAr(A,o.f)+'<div class="ns">'+esc(o.f.s)+"</div>"+(o.d<nbcTol(o.f)?'<div class="w">⚠️ ห่างขอบแนวแค่ '+dTxt(o.d)+" ("+nbcEr(o.f)+") ต้องวัดระยะจริงในที่ดิน</div>":"");}
+function nbcNear(A,o){return"<b>"+nbcSn(A,o.f)+"</b>"+nbcAr(A,o.f)+" ห่าง <b>"+dTxt(o.d)+"</b> <small>("+nbcEr(o.f)+")</small>";}
+function nbcHead(A){ /* บรรทัดผลหลัก · อยู่นอกพื้นที่ที่ทำ = "ยังไม่ได้ทำ" ห้ามบอกว่าไม่อยู่ในเขต */
+ var h="";
+ if(A.bad)h+='<div class="si"><div class="w">⚠️ โหลดชั้นนี้ไม่ครบ ผลอาจขาดบางฉบับ ลองแตะจุดเดิมอีกครั้ง</div></div>';
+ if(A.sp.length)return h+'<div class="si"><b style="color:#b00020">อยู่ในเขตห้ามก่อสร้างเฉพาะแห่ง '+A.n+" ฉบับ</b>"+(A.n>1?" <small>ต้องผ่านทุกฉบับ</small>":"")+"</div>";
+ if(!A.cov)return h+'<div class="si">ยังไม่ได้ทำชั้นพื้นที่ห้ามก่อสร้างบริเวณนี้ <small>(ทำแล้วเฉพาะ'+esc(A.covn)+" · ไม่ได้แปลว่าไม่มีข้อห้าม)</small></div>";
+ if(A.bad)return h;
+ return h+'<div class="si">ไม่อยู่ในเขตห้ามก่อสร้างเฉพาะแห่งของ กทม.'+(A.nr.length?A.nw.length?"":" · ใกล้สุด "+nbcNear(A,A.nr[0]):" <small>(ไม่มีแนวในรัศมี "+(LAY_FAR/1000)+" กม.)</small>")+"</div>";}
+function nbcBody(A,hit){
+ var h=A.sp.map(hit).join("")+A.xz.map(function(o){return'<div class="si"><b>'+nbcSn(A,o.f)+'</b><div class="ns">'+esc(o.f.s)+"</div></div>";}).join("");
+ if(A.nw.length)h+='<div class="si"><div class="w">⚠️ ใกล้แนวจนอาจอยู่ในเขตจริง ต้องวัดระยะจริงในที่ดิน</div>'+A.nw.map(function(o){return"<div>"+nbcNear(A,o)+'<div class="ns">'+esc(o.f.s)+"</div></div>";}).join("")+"</div>";
+ return h;}
+function nbcCity(A){ /* ฉบับที่ใช้ทั้ง กทม. (พับไว้) */
+ if(!A.cov)return"";var t=A.cw.map(function(o){return{rk:o.f.rk,ar:nbcAr(A,o.f),s:o.f.s,n:nbcSn(A,o.f),w:o.d<nbcTol(o.f)?"⚠️ ห่างขอบบริเวณแค่ "+dTxt(o.d)+" ("+nbcEr(o.f)+") อาจเป็นอีกบริเวณ ต้องวัดระยะจริงในที่ดิน":""};}).concat(A.wc.map(function(w){return{rk:w[0],ar:"",s:w[1],n:esc((A.r[w[0]]||{}).sn||w[0])};}));
+ if(!t.length)return"";var u=[];t.forEach(function(x){if(u.indexOf(x.rk)<0)u.push(x.rk);});
+ return'<details class="nbc"><summary>ฉบับที่ใช้ทั้ง กทม. ต้องดูทุกแปลง ('+u.length+" ฉบับ)"+(t.some(function(x){return x.w;})?" ⚠️ ใกล้รอยต่อบริเวณ":"")+"</summary>"+u.map(function(k){var a=t.filter(function(x){return x.rk===k;});return'<div class="si"><b>'+a[0].n+"</b>"+a[0].ar+a.map(function(x){return'<div class="ns">'+esc(x.s)+"</div>"+(x.w?'<div class="w">'+x.w+"</div>":"");}).join("")+"</div>";}).join("")+"</details>";}
+function nbcGroup(Rs){var A=nbcAll(Rs); /* แท็บสรุป */
+ return'<div class="cap">'+GRP.nbc.cap+"</div>"+nbcHead(A)+nbcBody(A,function(o){return'<div class="si">'+nbcHit(A,o)+"</div>";})+nbcCity(A)+'<div class="si"><small>'+GRP.nbc.foot+"</small></div>";}
+function nbcAct(A,k,fs){ /* แท็บรายละเอียด: กล่องต่อฉบับ */
+ var L=A.r[k];if(!L)return"";var li=function(a){return"<ul>"+a.map(function(z){return"<li>"+(z[0]?"<b>"+(/^\d/.test(z[0])?"ข้อ ":"")+esc(z[0])+"</b> ":"")+esc(z[1])+"</li>";}).join("")+"</ul>";},
+  fold=function(t,b){return'<details class="nbc"><summary>'+t+"</summary>"+b+"</details>";},rb=[];
+ fs.forEach(function(f){(f.rb||[]).forEach(function(b){if(L.b&&L.b[b]&&rb.indexOf(b)<0)rb.push(b);});});
+ return'<div class="rs">'+esc(L.n)+(L.d?" · ใช้บังคับ "+esc(L.d):"")+" · "+esc(L.st)+"</div>"
+  +'<div class="rs">'+(L.lk||[]).map(function(a){return'<a class="lnk" target="_blank" rel="noopener" href="'+esc(a[1])+'">'+esc(a[0])+"</a>";}).join("<br>")+"</div>"
+  +(L.nt?'<div class="rs">'+esc(L.nt)+"</div>":"")+(L.am||[]).map(function(t){return'<div class="rs">ฉบับแก้ไข: '+esc(t)+"</div>";}).join("")
+  +rb.map(function(b){return fold("ข้อห้ามทุกข้อ · "+esc(b)+" ("+L.b[b].length+" ข้อ)",li(L.b[b]));}).join("")
+  +(L.g?fold("ข้อกำหนดทั่วไปของฉบับ ("+L.g.length+")",li(L.g)):"")+(L.x?fold("ข้อยกเว้น ("+L.x.length+")",li(L.x)):"")+'<div class="rs"><small>รหัสในทะเบียน '+esc(L.cd)+"</small></div>";}
+function nbcBox(Rs){var A=nbcAll(Rs),h='<div class="cap">'+GRP.nbc.cap+"</div>"+nbcHead(A);
+ nbcActs(A.sp).forEach(function(k){var a=A.sp.filter(function(o){return o.f.rk===k;});h+='<div class="si">'+a.map(function(o){return nbcHit(A,o);}).join("")+nbcAct(A,k,a.map(function(o){return o.f;}))+"</div>";});
+ h+=nbcBody({sp:[],xz:A.xz,nw:A.nw,r:A.r},nbcHit);
+ var nk=nbcActs(A.nw).filter(function(k){return!A.sp.some(function(o){return o.f.rk===k;});});
+ nk.forEach(function(k){h+='<details class="nbc"><summary>รายละเอียดฉบับที่อยู่ใกล้: '+esc((A.r[k]||{}).sn||k)+"</summary>"+nbcAct(A,k,A.nw.filter(function(o){return o.f.rk===k;}).map(function(o){return o.f;}))+"</details>";});
+ if(A.cov){h+=nbcCity(A);var ck=nbcActs(A.cw);A.wc.forEach(function(w){if(ck.indexOf(w[0])<0)ck.push(w[0]);});
+  ck.forEach(function(k){var fs=A.cw.filter(function(o){return o.f.rk===k;}).map(function(o){return o.f;}).concat([{rb:A.wc.filter(function(w){return w[0]===k&&w[2];}).map(function(w){return w[2];})}]);
+   h+='<details class="nbc"><summary>ตัวบท: '+esc((A.r[k]||{}).sn||k)+"</summary>"+nbcAct(A,k,fs)+"</details>";});}
+ LAY.forEach(function(Ly){if(Ly.grp==="nbc")h+='<div class="rs">'+esc(Ly.note)+'</div><div class="rs">ที่มา: '+esc(Ly.dtx)+' · <a class="lnk" target="_blank" rel="noopener" href="'+esc(Ly.src)+'">แหล่งข้อมูล</a></div>'+(Ly.tos?'<div class="rs">ข้อกำหนดการใช้ข้อมูล: '+esc(Ly.tos)+"</div>":"");});
+ return h+'<div class="rs">'+GRP.nbc.more+'</div><div class="rs">'+GRP.nbc.foot+"</div>";}
+function nbc1(Ly){return LAY.filter(function(l){return l.grp==="nbc";})[0]===Ly;} /* ชั้นแรกของกลุ่มแสดงแทนทั้งกลุ่ม */
+function nbcCell(Rs){var A=nbcAll(Rs); /* ตารางหลายจุด: ช่องเดียวรวม 2 ชั้น · ฉบับที่ใช้ทั้ง กทม. ไม่นับ */
+ var tip=function(a){return esc(a.map(function(o){return((A.r[o.f.rk]||{}).sn||o.f.n)+(o.d<nbcTol(o.f)?" (ห่างขอบแนว "+distTxt(o.d)+" ม. คลาดได้ "+o.f.er+" ม.)":"")+": "+o.f.s;}).join(" | "));};
+ if(A.sp.length){var u=nbcActs(A.sp).map(function(k){return(A.r[k]||{}).sn||k;});return'<td class="wn" title="'+tip(A.sp.concat(A.nw))+'">ใน '+u.length+" ฉบับ: "+esc(u.slice(0,3).join(" + ")+(u.length>3?" …":""))+" ⚠️</td>";}
+ if(A.nw.length)return'<td class="wn" title="'+tip(A.nw)+'">นอก ใกล้ '+esc((A.r[A.nw[0].f.rk]||{}).sn||"")+" "+distTxt(A.nw[0].d)+" ม. ⚠️</td>";
+ if(A.bad)return'<td class="wn">โหลดไม่ได้</td>';
+ return A.cov?"<td>นอกเขตเฉพาะแห่ง</td>":'<td title="ทำแล้วเฉพาะ'+esc(A.covn)+'">ยังไม่ได้ทำ</td>';}
 function layAll(x,y){return Promise.all(LAY.map(function(Ly){return layAt(Ly,x,y);}));}
 function zoneOf(Ly){return esc(Ly.n.indexOf("เขต")===0?Ly.n:"เขต"+Ly.n);}
 function dTxt(d){return d>=1e8?"มากกว่า 1 กม.":d>=1000?(d/1000).toFixed(1)+" กม.":distTxt(d)+" ม.";}
@@ -743,13 +853,15 @@ function layGroup(Rs,ad){ /* แท็บสรุป: กล่องเดี�
  LAY.forEach(function(Ly,i){if(Ly.grp)return;var R=Rs[i];if(R&&!R.hits.length&&!R.near){none.push(zoneOf(Ly));return;}h+='<div class="si">'+layLine(Ly,R,ad)+"</div>";});
  if(none.length)h+='<div class="si">ไม่อยู่ใน'+none.join(" · ")+" <small>(ไม่มีแนวเขตในรัศมี "+(LAY_FAR/1000)+" กม.)</small></div>";
  return h+'<div class="si"><small>แนวเขตโดยประมาณจากไฟล์ราชการ ไม่ใช่ผลรังวัด ที่มาและปีข้อมูลอยู่แท็บรายละเอียด</small></div>';}
-function layBox(Ly,R,ad){ /* แท็บรายละเอียด: กล่องต่อชั้น */
+function layBox(Ly,R,ad,Rs){ /* แท็บรายละเอียด: กล่องต่อชั้น */
+ if(Ly.grp==="nbc")return nbc1(Ly)?nbcBox(Rs):null;
  if(Ly.grp==="exp")return expBox(Ly,R);
  if(GRP[Ly.grp])return gBox(Ly,R);
  var h='<div class="cap">'+esc(Ly.n)+"</div>"+layLine(Ly,R,ad);
  if(R)(R.hits.length?R.hits.map(function(o){return o.f;}):R.near?[R.near.f]:[]).forEach(function(f){if(f.a)h+='<div class="rs">'+(f.n?esc(f.n)+" ":"")+"เนื้อที่"+(Ly.id==="npk"||Ly.id==="nha"?"ตามรูป ":"ตามไฟล์ ")+f.a.toLocaleString("th-TH")+" ไร่</div>";});
  return h+'<div class="rs">'+esc(Ly.note)+'</div><div class="rs">ที่มา: '+esc(Ly.dtx)+' · <a class="lnk" target="_blank" rel="noopener" href="'+esc(Ly.src)+'">แหล่งข้อมูล</a></div>';}
-function layCell(Ly,R){ /* ตารางตรวจหลายจุด */
+function layCell(Ly,R,Rs){ /* ตารางตรวจหลายจุด */
+ if(Ly.grp==="nbc")return nbcCell(Rs);
  if(Ly.grp==="exp")return expCell(Ly,R);
  if(GRP[Ly.grp])return gCell(Ly,R);
  if(!R)return'<td class="wn">โหลดไม่ได้</td>';
@@ -758,29 +870,33 @@ function layCell(Ly,R){ /* ตารางตรวจหลายจุด */
  return"<td>นอก</td>";}
 /* ---------- ชั้นแนวเวนคืน (scripts/build_layer_exp.py · พ.ร.ฎ. ที่ยังมีผล วางพิกัดจากแผนที่ท้ายประกาศ · ทำแล้วบางเขต Ly.covn) ---------- */
 function expOld(f){return f.e&&new Date().toISOString().slice(0,10)>f.e;}
-function expFeat(f){return esc(f.n)+' <small>('+esc(f.org)+" · ใช้บังคับถึง "+esc(f.ex)+")</small>"+(expOld(f)?'<div class="w">⚠️ เลยวันสิ้นผล '+esc(f.ex)+" แล้ว ชั้นนี้ยังไม่ได้อัปเดต ต้องตรวจว่ามีฉบับต่ออายุหรือไม่</div>":"");}
+function expFeat(f){return esc(f.n)+' <small>('+esc(f.org)+(f.k?" · ใช้บังคับตั้งแต่ "+esc(f.fr)+" ไม่มีวันสิ้นผล":" · ใช้บังคับถึง "+esc(f.ex))+")</small>"+(expOld(f)?'<div class="w">⚠️ เลยวันสิ้นผล '+esc(f.ex)+" แล้ว ชั้นนี้ยังไม่ได้อัปเดต ต้องตรวจว่ามีฉบับต่ออายุหรือไม่</div>":"");}
 function expNear(Ly){return Ly.near||50;}
-function expW(Ly,f){return'<div class="w">⚠️ ห่างแนวเขตไม่ถึง '+expNear(Ly)+" ม. (เส้นบนแผนที่ท้าย พ.ร.ฎ. หนาราว "+esc(f.lw)+" ม. · วางพิกัดคลาดได้ราว ±"+esc(f.acc)+" ม.) ตัดสินจากแผนที่ไม่ได้ ต้องสอบถามหน่วยงานเจ้าของโครงการ</div>";}
+function expW(Ly,f){return'<div class="w">⚠️ ห่างแนวเขตไม่ถึง '+expNear(Ly)+" ม. (เส้นบนแผนที่ท้าย "+(f.k?"พ.ร.บ.":"พ.ร.ฎ.")+" หนาราว "+esc(f.lw)+" ม. · วางพิกัดคลาดได้ราว ±"+esc(f.acc)+" ม.) ตัดสินจากแผนที่ไม่ได้ ต้องสอบถามหน่วยงานเจ้าของโครงการ</div>";}
+var EXPK={act:{h:"อยู่ในแปลงที่เวนคืนแล้วตาม พ.ร.บ.",col:"#b00020",t:"พ.ร.บ. เวนคืนที่ดินส่วนนี้เป็นรายแปลงแล้ว ไม่ใช่แนวเผื่อแบบ พ.ร.ฎ. ต้องตรวจกรรมสิทธิ์และเงินค่าทดแทนกับหน่วยงานเจ้าของโครงการและสำนักงานที่ดิน"},
+ bur:{h:"อยู่ในแปลงที่มีภาระตาม พ.ร.บ. (ไม่ใช่การเวนคืน)",col:"#b45309",t:"ที่ดินไม่ได้ถูกเวนคืน แต่ตกอยู่ใต้ภาระบนพื้นดินเพื่อใช้เป็นถนนโดยรอบสถานีรถไฟฟ้า ต้องดูลักษณะของภาระในบัญชีท้าย พ.ร.บ. และสอบถามหน่วยงานเจ้าของโครงการ"},
+ "":{h:"อยู่ในเขตที่ดินที่จะเวนคืน",col:"#b00020",t:"อยู่ในแนว ≠ ถูกเวนคืนแน่ หน่วยงานเวนคืนเฉพาะส่วนที่จำเป็นต่อโครงการ"}}; /* ชนิดแนว (ช่อง k) */
 function expLine(Ly,R){
  if(!R)return"โหลดชั้นแนวเวนคืนไม่สำเร็จ ลองแตะจุดเดิมอีกครั้ง";var nw=expNear(Ly);
  if(R.hits.length){var near=R.hits.filter(function(o){return o.d<nw;})[0];
-  return'<b style="color:#b00020">อยู่ในเขตที่ดินที่จะเวนคืน</b>'+R.hits.map(function(o){return"<br>"+expFeat(o.f)+" · ห่างแนวเขตเข้าไป "+dTxt(o.d);}).join("")+(near?expW(Ly,near.f):"")+'<div class="rs">อยู่ในแนว ≠ ถูกเวนคืนแน่ หน่วยงานเวนคืนเฉพาะส่วนที่จำเป็นต่อโครงการ</div>';}
- if(R.near)return"ไม่อยู่ในเขตที่ดินที่จะเวนคืน · ใกล้สุด "+expFeat(R.near.f)+" ห่าง <b>"+dTxt(R.near.d)+"</b>"+(R.near.d<nw?expW(Ly,R.near.f):"");
- if(!R.cov)return"ยังไม่ได้ทำชั้นแนวเวนคืนบริเวณนี้ <small>(ทำแล้วเฉพาะ"+esc(Ly.covn)+" · ไม่ได้แปลว่าไม่มี พ.ร.ฎ. เวนคืน)</small>";
- return"ไม่อยู่ในเขตที่ดินที่จะเวนคืนของ พ.ร.ฎ. ที่ยังมีผล <small>(ไม่มีแนวในรัศมี "+(LAY_FAR/1000)+" กม.)</small>";}
-function expGroup(Rs){var h='<div class="cap">แนวเวนคืน (พ.ร.ฎ. ที่ยังมีผล)</div>';
+  return["act","bur",""].map(function(k){var hs=R.hits.filter(function(o){return(o.f.k||"")===k;});if(!hs.length)return"";var K=EXPK[k];
+   return'<b style="color:'+K.col+'">'+K.h+"</b>"+hs.map(function(o){return"<br>"+expFeat(o.f)+" · ห่างแนวเขตเข้าไป "+dTxt(o.d);}).join("")+'<div class="rs">'+K.t+"</div>";}).join("")+(near?expW(Ly,near.f):"");}
+ if(!R.cov)return"ยังไม่ได้ทำชั้นแนวเวนคืนบริเวณนี้ <small>(ทำแล้วเฉพาะ "+esc(Ly.covn)+" · ไม่ได้แปลว่าไม่มีการเวนคืน)</small>"+(R.near?"<br>แนวที่ทำแล้วใกล้สุด "+expFeat(R.near.f)+" ห่าง <b>"+dTxt(R.near.d)+"</b>"+(R.near.d<nw?expW(Ly,R.near.f):""):""); /* เขตที่ยังไม่ทำ ต้องตรวจก่อน near ไม่งั้นขึ้น "นอก" (2026-12-23) */
+ if(R.near)return"ไม่อยู่ในแนวหรือแปลงเวนคืน · ใกล้สุด "+expFeat(R.near.f)+" ห่าง <b>"+dTxt(R.near.d)+"</b>"+(R.near.d<nw?expW(Ly,R.near.f):"");
+ return"ไม่อยู่ในแนวหรือแปลงเวนคืนของ พ.ร.ฎ. และ พ.ร.บ. ที่ยังมีผล <small>(ไม่มีแนวในรัศมี "+(LAY_FAR/1000)+" กม.)</small>";}
+function expGroup(Rs){var h='<div class="cap">แนวเวนคืน (พ.ร.ฎ. และ พ.ร.บ. ที่ยังมีผล)</div>';
  LAY.forEach(function(Ly,i){if(Ly.grp==="exp")h+='<div class="si">'+expLine(Ly,Rs[i])+"</div>";});
- return h+'<div class="si"><small>วางพิกัดจากแผนที่ท้าย พ.ร.ฎ. ไม่ใช่ผลรังวัด ในรายงานต้องอ้างตัวประกาศ ที่มาอยู่แท็บรายละเอียด</small></div>';}
-function expBox(Ly,R){var h='<div class="cap">'+esc(Ly.n)+" (พ.ร.ฎ. ที่ยังมีผล)</div>"+expLine(Ly,R);
+ return h+'<div class="si"><small>วางพิกัดจากแผนที่ท้ายประกาศ ไม่ใช่ผลรังวัด ในรายงานต้องอ้างตัวประกาศ ที่มาอยู่แท็บรายละเอียด</small></div>';}
+function expBox(Ly,R){var h='<div class="cap">'+esc(Ly.n)+" (พ.ร.ฎ. และ พ.ร.บ. ที่ยังมีผล)</div>"+expLine(Ly,R);
  if(R)(R.hits.length?R.hits.map(function(o){return o.f;}):R.near?[R.near.f]:[]).forEach(function(f){
   h+='<div class="rs">ตัวประกาศ: '+esc(f.ref)+" (ประกาศ "+esc(f.dt)+")"+(f.url?' · <a class="lnk" target="_blank" rel="noopener" href="'+esc(f.url)+'">ราชกิจจาฯ</a>':"")+"</div>";
   if(f.nt)h+='<div class="rs">'+esc(f.nt)+"</div>";if(f.cut)h+='<div class="rs">ขอบที่เป็นเส้นตัดของฐานข้อมูล: '+esc(f.cut)+"</div>";});
  return h+'<div class="rs">'+esc(Ly.note)+'</div><div class="rs">ที่มา: '+esc(Ly.dtx)+"</div>";}
 function expCell(Ly,R){var nw=expNear(Ly);
  if(!R)return'<td class="wn">โหลดไม่ได้</td>';
- if(R.hits.length){var o=R.hits[0],w=o.d<nw;return"<td"+(w?' class="wn" title="ใกล้แนวเขต '+dTxt(o.d)+'"':"")+">ใน "+esc(o.f.c)+(w?" ⚠️":"")+"</td>";}
+ if(R.hits.length){var o=R.hits[0],w=o.d<nw;return"<td"+(w?' class="wn" title="ใกล้แนวเขต '+dTxt(o.d)+'"':"")+">"+({act:"เวนคืนแล้ว ",bur:"ภาระ (ไม่ใช่เวนคืน) "}[o.f.k]||"ใน ")+esc(o.f.c)+(w?" ⚠️":"")+"</td>";}
  if(R.near&&R.near.d<nw)return'<td class="wn" title="'+esc(R.near.f.n)+'">นอก ห่าง '+distTxt(R.near.d)+" ม. ⚠️</td>";
- if(!R.cov&&!R.near)return'<td title="ทำแล้วเฉพาะ'+esc(Ly.covn)+'">ยังไม่มีข้อมูล</td>';
+ if(!R.cov)return'<td title="ทำแล้วเฉพาะ '+esc(Ly.covn)+'">ยังไม่มีข้อมูล</td>';
  return"<td>นอก</td>";}
 function layDraw(){ /* วาดแนวเขตของชั้นที่เปิดอยู่ เฉพาะช่องบนจอ (ซูม 8 ขึ้นไป) */
  var z=map.getZoom(),b=map.getBounds();
@@ -857,10 +973,11 @@ function zSum(z,err,R,sheets,pending){ /* หน้าสรุป: สีที
  else if(!z)h="จุดอยู่นอกภาพผัง";
  else{var white=z.name==="ขาว",name=white?z.near:z.name,mt=zMatch(z,R),m=mt.m,cs=colsOf(m),sw='<span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span>';
   if(pending)h=sw+'<span class="zn">กำลังเทียบสีกับสัญลักษณ์ของผัง…</span>';
-  else if(white)h=sw+'<span class="zn">จุดตกบนพื้นขาว</span>';
-  else h=sw+'<span class="zn">พื้นที่'+esc(mt.how==="fam"&&cs.length>1?"โทนสี"+name:cs.length&&cs.length<=2?cs.join(" หรือ "):"สี"+name)+"</span>"; /* โทนเดียวกันหลายสัญลักษณ์ (เขียว/เขียวมะกอก/เขียวลายทแยง) แยกด้วยค่าสีไม่ได้ ทดสอบภาพจริงพลาด 2/6 จึงไม่เลือกให้ */
-  if(white)h+='<div class="w">⚠️ มักเป็นถนน แหล่งน้ำ หรือไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+(R&&mt.wh?" · หรือเป็นประเภทพื้นขาวมีกรอบสี"+esc(z.near)+" (ในรายการด้านล่าง) ดูภาพผังว่าจุดอยู่ในกรอบหรือไม่":"")+"</div>";
-  else if(z.dist!==null&&z.dist<z.tol&&!(R&&m.some(function(t){return t.g===z.near;})))h+='<div class="w">⚠️ ห่างพื้นที่สี'+esc(z.near)+" ราว "+z.dist+" ม. อาจอยู่สีนั้น</div>"; /* สีข้างเคียงเป็นสีเดียวกับที่เทียบได้ = ไม่ต้องเตือน */
+  else if(white)h=sw+'<span class="zn">'+(z.nz?"ที่ดินทหาร ไม่กำหนดประเภท":"จุดตกบนพื้นขาว")+"</span>";
+  else h=sw+'<span class="zn">พื้นที่'+esc(mt.how==="fam"&&!mt.own&&cs.length>1?"โทนสี"+name:cs.length&&cs.length<=2?cs.join(" หรือ "):"สี"+name)+"</span>"; /* โทนเดียวกันหลายสัญลักษณ์ (เขียว/เขียวมะกอก/เขียวลายทแยง) แยกด้วยค่าสีไม่ได้ ทดสอบภาพจริงพลาด 2/6 จึงไม่เลือกให้ */
+  if(z.nz)h+='<div class="w">⚠️ '+esc(nzTxt(z))+"</div>";
+  else if(white)h+='<div class="w">⚠️ มักเป็นถนน แหล่งน้ำ หรือไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+(R&&mt.wh?" · หรือเป็นประเภทพื้นขาวมีกรอบสี"+esc(z.near)+" (ในรายการด้านล่าง) ดูภาพผังว่าจุดอยู่ในกรอบหรือไม่":"")+"</div>";
+  else if(z.dist!==null&&z.dist<z.tol&&!(R&&(z.alt?z.alt.indexOf(z.near)>=0:m.some(function(t){return t.g===z.near;}))))h+='<div class="w">⚠️ ห่างพื้นที่สี'+esc(z.near)+" ราว "+z.dist+" ม. อาจอยู่สีนั้น</div>"; /* สีข้างเคียงเป็นสีเดียวกับที่เทียบได้ = ไม่ต้องเตือน */
   if(R&&name){
    if(m.length){if(mt.how!=="fam")h+='<div class="w">⚠️ สีในภาพผสมกับลายเส้นจนเพี้ยน (อ่านได้ใกล้'+esc(name)+') ระบบเลือกสัญลักษณ์ที่ใกล้สุดของผังนี้ ดูภาพผังยืนยัน</div>';
     h+="<ul>"+m.map(function(t){return"<li>"+(t.c?esc(t.c)+" ":"")+esc(t.t||"")+(cs.length>1?" <small>("+esc(t.col)+")</small>":"")+"</li>";}).join("")+"</ul>"+(m.length>1?"<small>"+(cs.length===1?"สีนี้":"สีใกล้เคียง")+"มี "+m.length+" ประเภท ต้องเทียบหมายเลขบริเวณกับภาพผัง</small>":"");}
@@ -907,11 +1024,11 @@ function cmpData(p,lat,lng,reader){
 function cut(s,n){s=String(s||"").replace(/\s+/g," ").trim();return s.length>n?s.slice(0,n)+"…":s;}
 function cmpTable(D){
  var NA='<span class="na">ยังไม่มีข้อมูล</span>';
- function noRules(d){return d.R?'<span class="na">สีไม่ตรงสัญลักษณ์ในตาราง</span>':NA;}
+ function noRules(d){return d.R?'<span class="na">'+(d.z&&d.z.nz?"ตัวประกาศไม่กำหนด (ที่ดินทหาร)":"สีไม่ตรงสัญลักษณ์ในตาราง")+"</span>":NA;}
  var rows=[
   ["สถานะ",function(d){var p=d.p;return(p.rk===9?"ฉบับเดิม (ถูกแทนแล้ว)":p.rk===8?"ร่าง ยังไม่ใช้บังคับ":"ใช้บังคับ")+(p.dt?"<br><small>ประกาศ "+thDate(p.dt)+"</small>":"");},null],
   ["สี (อ่านจากภาพ)",function(d){var z=d.z;if(!z)return'<span class="na">อ่านไม่ได้ / นอกภาพ</span>';
-    return'<span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span>'+esc(z.name)+(z.name==="ขาว"&&z.near?" <small>(ใกล้"+esc(z.near)+" "+z.dist+" ม.)</small>":"");},
+    return'<span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span>'+esc(z.name)+(z.nz?" ที่ดินทหาร":"")+(z.name==="ขาว"&&z.near?" <small>(ใกล้"+esc(z.near)+" "+z.dist+" ม.)</small>":"");},
    function(d){return d.z?d.z.name:null;}],
   ["ประเภท / บริเวณ",function(d){return d.m.length?d.m.map(function(t){return(t.c?esc(t.c)+" ":"")+esc(t.t||"")+(t.a?" <small>บริเวณ "+esc(t.a)+"</small>":"");}).join("<br>"):noRules(d);},
    function(d){return d.m.length?d.m.map(function(t){return(t.c||"")+(t.t||"");}).join("|"):null;}],
@@ -1042,11 +1159,12 @@ function inspect(lat,lng,fly){
  if(drafts.length)s+='<div class="sr"><div class="cap">ร่างผัง (ยังไม่ใช้บังคับ)</div>'+drafts.map(function(p,i){return"<b>"+esc(p.n)+'</b><div id="sD'+i+'">กำลังอ่านสีจากภาพร่าง...</div>';}).join("")+"</div>";
  if(cols.length>=2)s+='<div class="sr"><div class="cap">เทียบผังที่ครอบจุดนี้ ('+cols.length+' ฉบับ)</div><div id="sCmp">กำลังอ่านสีและข้อกำหนดของทุกผัง...</div></div>';
  if(LAY.some(function(l){return l.grp==="pln";}))s+='<div class="sr" id="sG_pln"><div class="cap">'+GRP.pln.cap+"</div>กำลังโหลด...</div>";
+ if(LAY.some(function(l){return l.grp==="nbc";}))s+='<div class="sr" id="sG_nbc"><div class="cap">'+GRP.nbc.cap+"</div>กำลังโหลด...</div>";
  if(Z.coast)s+='<div class="sr" id="sC"><div class="cap">ริมทะเล</div>กำลังโหลด...</div>';
  if(LAY.some(function(l){return!l.grp;}))s+='<div class="sr" id="sF"><div class="cap">ป่าไม้และพื้นที่อนุรักษ์</div>กำลังโหลด...</div>';
  if(LAY.some(function(l){return l.grp==="law";}))s+='<div class="sr" id="sG_law"><div class="cap">'+GRP.law.cap+"</div>กำลังโหลด...</div>";
  if(ovlOn("wsc"))s+='<div class="sr" id="sW"><div class="cap">ชั้นคุณภาพลุ่มน้ำ (ออนไลน์)</div>กำลังถามจิสด้า...</div>';
- if(LAY.some(function(l){return l.grp==="exp";}))s+='<div class="sr" id="sX"><div class="cap">แนวเวนคืน (พ.ร.ฎ. ที่ยังมีผล)</div>กำลังโหลด...</div>';
+ if(LAY.some(function(l){return l.grp==="exp";}))s+='<div class="sr" id="sX"><div class="cap">แนวเวนคืน (พ.ร.ฎ. และ พ.ร.บ. ที่ยังมีผล)</div>กำลังโหลด...</div>';
  ["prj","ref"].forEach(function(g){if(LAY.some(function(l){return l.grp===g;}))s+='<div class="sr" id="sG_'+g+'"><div class="cap">'+GRP[g].cap+"</div>กำลังโหลด...</div>";});
  if(ad&&ad.o.length)s+='<div class="sr"><div class="cap">ข้อบัญญัติท้องถิ่นห้ามก่อสร้าง</div>'+esc(admLabel(ad))+" มี "+ad.o.length+' ฉบับที่ยังไม่ประกาศเลิกใช้ <small>(ไม่มีแนวเขตในฐานข้อมูล ต้องตรวจว่าจุดอยู่ในเขตท้องถิ่นนั้น)</small><ul>'+ad.o.map(function(i){return"<li>"+esc(ORD[i].n)+"</li>";}).join("")+"</ul></div>";
  s+='<button class="more" data-tab="d">ดูรายละเอียด ข้อกำหนด และตัวประกาศ →</button><div class="foot">ข้อมูลอ้างอิงจากแผนที่ที่วางพิกัดเอง ไม่ใช่ข้อมูลทางราชการ ในรายงานต้องอ้างตัวประกาศ</div>';
@@ -1071,9 +1189,9 @@ function inspect(lat,lng,fly){
   function(){if(tok===colorTok&&$("sCmp"))$("sCmp").innerHTML="เทียบผังไม่สำเร็จ ลองแตะจุดเดิมอีกครั้ง";});
  if(Z.coast){loadCoast().then(function(C){if(tok!==colorTok)return;if($("cb"))$("cb").innerHTML=coastBox(C,lng,lat,ad);var q=coastSum(C,lng,lat,ad);if($("sC")){if(q)$("sC").innerHTML=q;else $("sC").remove();}},
   function(){if(tok!==colorTok)return;if($("cb"))$("cb").innerHTML=coastBox(null);if($("sC"))$("sC").innerHTML=coastSum(null);});}
- if(LAY.length)layAll(lng,lat).then(function(Rs){if(tok!==colorTok)return;if($("sF"))$("sF").innerHTML=layGroup(Rs,ad);if($("sX"))$("sX").innerHTML=expGroup(Rs);
+ if(LAY.length)layAll(lng,lat).then(function(Rs){if(tok!==colorTok)return;if($("sF"))$("sF").innerHTML=layGroup(Rs,ad);if($("sX"))$("sX").innerHTML=expGroup(Rs);if($("sG_nbc"))$("sG_nbc").innerHTML=nbcGroup(Rs);
   ["pln","law","prj","ref"].forEach(function(g){var e=$("sG_"+g);if(!e)return;var q=gGroup(Rs,g);if(q)e.innerHTML=q;else e.remove();});
-  LAY.forEach(function(Ly,i){var e=$("fb_"+Ly.id);if(!e)return;var q=layBox(Ly,Rs[i],ad);if(q===null)e.remove();else e.innerHTML=q;});});
+  LAY.forEach(function(Ly,i){var e=$("fb_"+Ly.id);if(!e)return;var q=layBox(Ly,Rs[i],ad,Rs);if(q===null)e.remove();else e.innerHTML=q;});});
  if(ovlOn("wsc")){var W=OVL.filter(function(o){return o.id==="wsc";})[0];
   W.q(lat,lng).then(function(v){if(tok!==colorTok)return;var t=W.sum(v);if($("sW"))$("sW").innerHTML='<div class="cap">ชั้นคุณภาพลุ่มน้ำ (ออนไลน์)</div>'+t;
    if($("fW"))$("fW").innerHTML='<div class="cap">ชั้นคุณภาพลุ่มน้ำ (ออนไลน์ จิสด้า)</div>'+t+'<div class="rs">'+esc(W.note)+'</div><div class="rs">ที่มา: <a class="lnk" target="_blank" rel="noopener" href="'+esc(W.src)+'">บริการแผนที่จิสด้า</a> · ข้อกำหนดการใช้ข้อมูล: '+esc(W.tos)+"</div>";},
@@ -1170,11 +1288,11 @@ function mpCell(d){
  if(!d)return'<td><span class="na">-</span></td>';var z=d.z;if(!z)return'<td class="wn" title="อ่านสีไม่ได้ หรือจุดอยู่นอกภาพผัง">อ่านไม่ได้</td>';
  var white=z.name==="ขาว",warn=white||(z.dist!==null&&z.dist<z.tol),cd=white?mpCodes(d.m.filter(function(t){var c=parseCol(t.col);return c&&c.b==="ขาว";})):mpCodes(d.m);
  if(white&&cd)cd+="?"; /* พื้นขาวในกรอบสี (เช่น อ.3) ยังต้องดูภาพยืนยัน */
- var tip=white?"จุดตกบนพื้นขาว (ถนน/แหล่งน้ำ/ไม่กำหนดสี)"+(z.near?" สีใกล้สุด "+z.near+" "+z.dist+" ม.":""):warn?"ห่างพื้นที่สี"+z.near+" "+z.dist+" ม. น้อยกว่าระยะคลาดของแผนที่ ("+z.tol+" ม.)":"";
- return"<td"+(warn?' class="wn" title="'+esc(tip)+'"':"")+'><span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span>'+esc(z.name)+(cd?" · "+esc(cd):"")+(white&&z.near?" (ใกล้"+esc(z.near)+")":"")+(warn?" ⚠️":"")+"</td>";}
+ var tip=z.nz?nzTxt(z):white?"จุดตกบนพื้นขาว (ถนน/แหล่งน้ำ/ไม่กำหนดสี)"+(z.near?" สีใกล้สุด "+z.near+" "+z.dist+" ม.":""):warn?"ห่างพื้นที่สี"+z.near+" "+z.dist+" ม. น้อยกว่าระยะคลาดของแผนที่ ("+z.tol+" ม.)":"";
+ return"<td"+(warn?' class="wn" title="'+esc(tip)+'"':"")+'><span class="sw" style="background:rgb('+z.rgb.join(",")+')"></span>'+esc(z.name)+(z.nz?" · ที่ดินทหาร":"")+(cd?" · "+esc(cd):"")+(white&&z.near?" (ใกล้"+esc(z.near)+")":"")+(warn?" ⚠️":"")+"</td>";}
 function mpTable(){
  var LV=mpLayCols(),P2=MP.plans,nw=0,h='<div class="cmpW" id="mpRes"><table class="mp"><tr><th>#</th><th>ชื่อ</th><th>ละติจูด</th><th>ลองจิจูด</th>'+P2.map(function(p){var t=rkTag(p);return'<th title="'+esc(p.n)+'">'+esc(shortName(p))+(t?" ("+t+")":"")+"</th>";}).join("")+LAY.map(function(Ly,j){return LV[j]?"<th>"+esc(Ly.sh)+"</th>":"";}).join("")+"</tr>";
- MP.pts.forEach(function(q,i){var cells=P2.map(function(p){return mpCell(q.res&&q.res[p.id]);}).join("")+LAY.map(function(Ly,j){return LV[j]?layCell(Ly,q.lay&&q.lay[j]):"";}).join("");if(cells.indexOf('class="wn"')>=0)nw++;
+ MP.pts.forEach(function(q,i){var cells=P2.map(function(p){return mpCell(q.res&&q.res[p.id]);}).join("")+LAY.map(function(Ly,j){return LV[j]?layCell(Ly,q.lay&&q.lay[j],q.lay):"";}).join("");if(cells.indexOf('class="wn"')>=0)nw++;
   h+='<tr class="pt" data-i="'+i+'"><td>'+(i+1)+"</td><td>"+esc(q.n||"")+"</td><td>"+q.lat.toFixed(6)+"</td><td>"+q.lng.toFixed(6)+"</td>"+cells+"</tr>";});
  h+="</table></div>";
  return'<p style="margin:0 0 6px"><b>'+MP.pts.length+" จุด</b>"+(MP.bad?" (ข้าม "+MP.bad+" บรรทัดที่ไม่มีพิกัด)":"")+" · ผังที่เกี่ยวข้อง "+P2.length+" ฉบับ"+(nw?' · <span style="color:var(--warn)">⚠️ '+nw+" จุดต้องดูซ้ำ (ช่องพื้นเหลือง = ใกล้เส้นแบ่งสี หรือตกบนพื้นขาว ชี้ค้างเพื่อดูเหตุผล)</span>":"")+"</p>"
