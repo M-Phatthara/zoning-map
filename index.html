@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-2CSxHpI6qdWxh5ap4IPhdYVdBhvfPYL3AG9zC5IeKSg='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-SS7t8LE0jVphFDxCq2rG5FvBeQswK4s7+Ujov+CIAgA='; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แผนที่ผังเมือง</title>
 <meta name="robots" content="noindex,nofollow">
@@ -472,15 +472,18 @@ function zMatch(z,R){ /* → {m:[ประเภท], how:"fam"|"hatch"|"near"|"
  var base=S[0],far=function(t){var c=parseCol(t.col);return!!base&&!!base.t.rgb&&base.d<=8&&(t.rgb?D(t)>base.d+20:!(c&&(c.h||c.dot))&&D(t)>base.d+30);},list=r.m.filter(function(t){return!far(t);}),add=S.filter(function(o){return r.m.indexOf(o.t)<0&&!far(o.t)&&K.indexOf(key(o.t))<0&&(o.d<best+8||(!o.t.rgb&&r.how==="fam"&&roots.indexOf(hueRoot(o.t))>=0));}).map(function(o){return o.t;});
  if(!add.length&&list.length===r.m.length&&!(r.how==="fam"&&colsOf(r.m).length>1))return r;
  list=list.concat(add).sort(function(a,b){return D(a)-D(b);});return{m:list,how:r.how,wh:r.wh,amb:colsOf(list).length>1?1:0};}
+function zAround(z,R){ /* ประเภทของสีที่มีจริงรอบจุด (z.ar) ใช้เติมรายการให้เลือกเมื่อเตือนแล้ว */
+ var o=[];if(z&&R&&!z.nz&&!z.alt)(z.ar||[]).forEach(function(c){zMatch({rgb:c,name:colorName(c[0],c[1],c[2]),near:"",dist:null,tol:z.tol,alt:null,wf:0},R).m.forEach(function(t){if(o.indexOf(t)<0)o.push(t);});});return o;}
 function colName(z,mt){var cs=z.name!=="ขาว"&&mt&&(mt.amb||mt.pal)?colsOf(mt.m):[];return!cs.length?z.name:cs.length<3?cs.map(function(c){return c.replace(/^สี/,"");}).join(" หรือ "):"ใกล้กัน "+cs.length+" สี";} /* ชื่อสีที่ขึ้นหน้าจอ */
 var AMB="สีใกล้กันมากกว่า 1 ประเภท แยกด้วยค่าสีไม่ได้";
 function zBase(z,R){
  if(!z||!R)return{m:[],how:""};
  if(z.alt){var own=[];z.alt.forEach(function(n){R.z.forEach(function(t){if(t.col==="สี"+n)own.push(t);});});if(own.length)return{m:own,how:"fam",own:1};}
- var white=z.name==="ขาว",name=white?z.near:z.name;if(!name)return{m:[],how:""};
+ var white=z.name==="ขาว",name=white?z.near:z.name,wide=white&&!z.nz&&z.wf>=0.2;if(!name&&!wide)return{m:[],how:""};
  var fam=R.z.filter(function(t){return t.g===name;});
  if(white){ /* พื้นขาวมีกรอบ/เส้นทแยงสีที่ติดใกล้สุด (เช่น อ.3 ร่างบางละมุง 2565 = ขาวกรอบม่วง ภายในแปลงเป็นขาวล้วน) ขึ้นก่อน คู่กับประเภทสีข้างเคียง ระบบไม่เลือกให้ (ถนนข้างพื้นที่สีก็ตกพื้นขาวเหมือนกัน) */
-  var wh=R.z.filter(function(t){var c=parseCol(t.col);return c&&c.b==="ขาว"&&c.h===name;});
+  /* รอบจุดเป็นขาวตั้งแต่ 1 ใน 5 = เสนอประเภทพื้นขาวมีลายทุกประเภท ไม่ว่าสีข้างเคียงเป็นสีอะไร (เดิมกลางเขตขาวลายเขียวกว้างหลายกิโลเมตร ขึ้นแค่ "ถนนหรือแหล่งน้ำ") */
+  var wh=R.z.filter(function(t){var c=parseCol(t.col);return c&&c.b==="ขาว"&&c.h&&(c.h===name||wide);});
   fam=wh.concat(fam.filter(function(t){return wh.indexOf(t)<0;}));return{m:fam,how:fam.length?"fam":"",wh:wh.length};}
  var hat=R.z.filter(function(t){var c=parseCol(t.col);return c&&c.h===name&&fam.indexOf(t)<0;});
  var sc=function(a){return a.map(function(t){return{t:t,d:colDist(z.rgb,t.col)};}).filter(function(o){return o.d!=null;}).sort(function(a,b){return a.d-b.d;});};
@@ -501,15 +504,18 @@ function integ(src,w,h){ /* ตารางผลรวมสะสม (w+1)x(h+
  var I=new Float64Array((w+1)*(h+1));for(var y=0;y<h;y++){var row=0;for(var x=0;x<w;x++){row+=src[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+row;}}return I;}
 function boxSum(I,w,h,x,y,r){var xa=Math.max(0,x-r),ya=Math.max(0,y-r),xb=Math.min(w,x+r+1),yb=Math.min(h,y+r+1),W=w+1;
  return[I[yb*W+xb]-I[ya*W+xb]-I[yb*W+xa]+I[ya*W+xa],(xb-xa)*(yb-ya)];}
-function analyse(d,w,h,cx,cy,mpp,tol,sw,nz){
+function analyse(d,w,h,cx,cy,mpp,tol,sw,nz,dk){
  var nameOf=sw?swNamer(sw):colorName,alt=null;
  var N=w*h,R=new Float32Array(N),G=new Float32Array(N),B=new Float32Array(N),A=new Uint8Array(N),MX=new Float32Array(N),i;
  for(i=0;i<N;i++){R[i]=d[4*i];G[i]=d[4*i+1];B[i]=d[4*i+2];A[i]=d[4*i+3]>127?1:0;MX[i]=Math.max(R[i],G[i],B[i]);}
+ /* สีสัญลักษณ์ที่เข้มพอ ๆ กับตัวหนังสือ (p.dk เช่น เขียวมะกอก 101,101,21 ของสถาบันการศึกษา) ไม่ใช่เส้นดำ ห้ามตัดทิ้ง ไม่งั้นกลางแปลงใหญ่อ่านเป็นพื้นขาว/ถนน */
+ var DK=new Uint8Array(N);if(dk&&dk.length){for(i=0;i<N;i++)if(A[i]&&MX[i]<140)for(var a0=0;a0<dk.length;a0++)if(Math.abs(R[i]-dk[a0][0])<=12&&Math.abs(G[i]-dk[a0][1])<=12&&Math.abs(B[i]-dk[a0][2])<=12){DK[i]=1;break;}
+  for(i=0;i<N;i++)if(DK[i]&&(DK[i-1]?1:0)+(DK[i+1]?1:0)+(DK[i-w]?1:0)+(DK[i+w]?1:0)>=2)MX[i]=Math.max(MX[i],111);}
  var k=Math.max(3,Math.round(60/mpp)|1),hk=k>>1,rr=Math.max(2,Math.round(40/mpp));
  function smooth(dark,ref){
   var wr=new Float32Array(N),wg=new Float32Array(N),wb=new Float32Array(N),ww=new Float32Array(N),rn=ref?Math.hypot(ref[0],ref[1],ref[2]):0;
   for(var j=0;j<N;j++){var ok=A[j]&&MX[j]>110;
-   if(ok&&ref&&MX[j]<dark){var cs=(R[j]*ref[0]+G[j]*ref[1]+B[j]*ref[2])/(Math.hypot(R[j],G[j],B[j])*rn+1e-6);if(cs>0.98)ok=false;}
+   if(ok&&ref&&MX[j]<dark&&!DK[j]){var cs=(R[j]*ref[0]+G[j]*ref[1]+B[j]*ref[2])/(Math.hypot(R[j],G[j],B[j])*rn+1e-6);if(cs>0.98)ok=false;}
    var wt=(ok||!A[j])?1:0;ww[j]=wt;wr[j]=(ok?R[j]:255)*wt;wg[j]=(ok?G[j]:255)*wt;wb[j]=(ok?B[j]:255)*wt;}
   var Ir=integ(wr,w,h),Ig=integ(wg,w,h),Ib=integ(wb,w,h),Iw=integ(ww,w,h),sm=new Float32Array(3*N);
   for(var y=0;y<h;y++)for(var x=0;x<w;x++){var q=boxSum(Iw,w,h,x,y,hk),o=3*(y*w+x);
@@ -564,7 +570,15 @@ function analyse(d,w,h,cx,cy,mpp,tol,sw,nz){
     if(x4<1||y4<1||x4>w-2||y4>h-2)continue;var edge=false;for(var dy4=-1;dy4<=1&&!edge;dy4++)for(var dx4=-1;dx4<=1;dx4++){var jn=j4+dy4*w+dx4;if(A[jn]&&MX[jn]<=110){edge=true;break;}}if(edge)continue; /* พิกเซลติดเส้นดำ = สีเพี้ยน ไม่นับ */
     var n4=sw?flat(x4,y4):colorName(R[j4],G[j4],B[j4]);if(!n4)continue;cnt[n4]=(cnt[n4]||0)+1;if(cnt[n4]>tn){tn=cnt[n4];top=n4;}}
    best=Math.round(d0*mpp);near=top;if(sw&&tn)alt=votes(cnt);}}
- return{rgb:c.map(Math.round),name:cname,dist:best,near:near,tol:tol,alt:alt,wf:wn?wa/wn:0};}
+ /* สีที่มีจริงรอบจุดราว 30 ม. (จุดบนพื้นขาว = นับต่อจากสีที่ติดใกล้สุด) → z.ar · ใช้เติมตัวเลือกเมื่อเตือนแล้วเท่านั้น ไม่เปลี่ยนคำตอบ (แปลงเล็กถูกสีรอบข้างกลบชื่อ) */
+ var ar=[],na=0,ra=Math.max(2,Math.round(30/mpp))+(onWhite&&near?best/mpp:0);
+ if(!sw)for(var y8=Math.max(1,Math.floor(cy-ra));y8<=Math.min(h-2,Math.ceil(cy+ra));y8++)for(var x8=Math.max(1,Math.floor(cx-ra));x8<=Math.min(w-2,Math.ceil(cx+ra));x8++){var j8=y8*w+x8;
+  if((x8-cx)*(x8-cx)+(y8-cy)*(y8-cy)>ra*ra||!A[j8]||MX[j8]<=110||hsv(R[j8],G[j8],B[j8])[1]<0.12)continue;
+  var fl=true;for(var q8=0;q8<4&&fl;q8++){var o8=[j8-1,j8+1,j8-w,j8+w][q8];if(!A[o8]||Math.abs(R[j8]-R[o8])+Math.abs(G[j8]-G[o8])+Math.abs(B[j8]-B[o8])>40)fl=false;}if(!fl)continue;
+  na++;var l8=lab([R[j8],G[j8],B[j8]]),hit=null;for(var a8=0;a8<ar.length&&!hit;a8++)if(Math.hypot(ar[a8].l[0]-l8[0],ar[a8].l[1]-l8[1],ar[a8].l[2]-l8[2])<10)hit=ar[a8];
+  if(!hit&&ar.length<40)ar.push(hit={l:l8,n:0,s:[0,0,0]});if(hit){hit.n++;hit.s[0]+=R[j8];hit.s[1]+=G[j8];hit.s[2]+=B[j8];}}
+ ar=ar.filter(function(o){return o.n>=Math.max(4,0.04*na);}).sort(function(a,b){return b.n-a.n;}).slice(0,5).map(function(o){return o.s.map(function(v){return Math.round(v/o.n);});});
+ return{rgb:c.map(Math.round),name:cname,dist:best,near:near,tol:tol,alt:alt,wf:wn?wa/wn:0,ar:ar};}
 function readColor(p,lat,lng){
  var full=!!p.t,W=full?p.t.s[0]:p.wh[0],H=full?p.t.s[1]:p.wh[1];
  var w0=p.b[0][1],e0=p.b[1][1],yn=mercY(p.b[1][0]),ys=mercY(p.b[0][0]);
@@ -584,7 +598,7 @@ function readColor(p,lat,lng){
  function nzErase(){ctx.globalCompositeOperation="destination-out";p.nz.forEach(function(q){ctx.beginPath();q[1].forEach(function(r){r.forEach(function(c,i){
   var X=(c[0]-w0)/(e0-w0)*W-x0,Y=(yn-mercY(c[1]))/(yn-ys)*H-y0;if(i)ctx.lineTo(X,Y);else ctx.moveTo(X,Y);});ctx.closePath();});ctx.fill("evenodd");});}
  return Promise.all(jobs).then(function(){var d;if(p.nz)nzErase();try{d=ctx.getImageData(0,0,cw,chh).data;}catch(e){throw new Error("taint");}
-  var z=analyse(d,cw,chh,fx-x0,fy-y0,mpp,tol,p.sw,nzIn);
+  var z=analyse(d,cw,chh,fx-x0,fy-y0,mpp,tol,p.sw,nzIn,p.dk);
   if(nzIn){z.nz=nzIn;if(z.dist===null||z.dist>=tol){z.dist=null;z.near="";z.alt=null;}}
   else if(nzD!==null&&z.name!=="ขาว"&&nzD<tol&&(z.dist===null||nzD<z.dist)){z.dist=Math.round(nzD);z.near="ขาว (ที่ดินทหาร ไม่กำหนดประเภท)";}
   return z;});}
@@ -652,7 +666,7 @@ function ruleBox(p,R,z,err){
  R.am.forEach(function(a){h+='<div class="w">⚠️ มีฉบับแก้ไข: '+esc(a.f)+(a.done.length?"<br>รวมในตารางแล้ว: "+esc(a.done.join(", ")):"")+(a.todo.length?"<br>ยังไม่รวม ต้องอ่านคู่กัน "+a.todo.length+" จุด":(a.done.length?"":"<br>ยังไม่รวมในตาราง ต้องอ่านคู่กัน"))+"</div>";});
  var white=!!z&&z.name==="ขาว",name=z?(white?z.near:z.name):null,mt=zMatch(z,R),m=mt.m,rest=R.z.filter(function(t){return m.indexOf(t)<0;}),cs=colsOf(m);
  if(z&&z.nz)h+="<p>⚠️ จุดอยู่ใน"+esc(nzTxt(z))+(m.length?" ข้อกำหนดด้านล่างเป็นของสีที่อยู่ใกล้ ไม่ใช่ของที่ดินทหาร":"")+"</p>";
- else if(white)h+="<p>จุดอยู่บนพื้นขาว"+(mt.wh?" ผังนี้มีประเภทพื้นขาวมีกรอบ/ลายเส้นสี"+esc(name)+" ("+esc(mpCodes(m.slice(0,mt.wh)))+") จึงแสดงคู่กับประเภทสีที่ติดใกล้สุด ถ้าจุดอยู่ในกรอบสี"+esc(name)+"ที่ภายในเป็นพื้นขาว = ประเภทพื้นขาว ถ้าเป็นถนน/แหล่งน้ำ ให้ดูว่าแปลงอยู่ฝั่งไหน":m.length?" แสดงข้อกำหนดของสีที่ติดใกล้สุด ("+esc(name)+") ต้องดูภาพว่าแปลงอยู่ในสีนั้นจริงไหม":"")+"</p>";
+ else if(white)h+="<p>จุดอยู่บนพื้นขาว"+(mt.wh?" ผังนี้มีประเภทพื้นขาวมีกรอบ/ลายเส้น ("+esc(colsOf(m.slice(0,mt.wh)).join(" · "))+" "+esc(mpCodes(m.slice(0,mt.wh)))+") จึงแสดงคู่กับประเภทสีที่ติดใกล้สุด ถ้าจุดอยู่ในกรอบหรือลายเส้นที่พื้นเป็นขาว = ประเภทพื้นขาว ถ้าเป็นถนน/แหล่งน้ำ ให้ดูว่าแปลงอยู่ฝั่งไหน":m.length?" แสดงข้อกำหนดของสีที่ติดใกล้สุด ("+esc(name)+") ต้องดูภาพว่าแปลงอยู่ในสีนั้นจริงไหม":"")+"</p>";
  if(m.length){
   if(mt.how!=="fam")h+='<div class="w">⚠️ สีที่อ่านได้ ('+esc(name)+") ไม่ตรงสีหลักของประเภทใดในผังนี้ "+(mt.how==="hatch"?"แต่ตรงกับสีลายเส้นทแยง (สีในภาพผสมกันจนเพี้ยน)":"ระบบเลือกประเภทที่สีใกล้สุด")+" ต้องเทียบกับสัญลักษณ์ในภาพผัง</div>";
   if(mt.amb)h+='<div class="w">⚠️ '+AMB+" ("+esc(cs.join(" · "))+") ต้องเทียบกับสัญลักษณ์ในภาพผัง</div>";
@@ -1046,9 +1060,11 @@ function zSum(z,err,R,sheets,pending){ /* หน้าสรุป: สีที
   else if(white)h=sw+'<span class="zn">'+(z.nz?"ที่ดินทหาร ไม่กำหนดประเภท":"จุดตกบนพื้นขาว")+"</span>";
   else h=sw+'<span class="zn">พื้นที่'+esc(mt.amb?"สี"+colName(z,mt):mt.how==="fam"&&!mt.own&&cs.length>1?"โทนสี"+name:cs.length&&cs.length<=2?cs.join(" หรือ "):"สี"+name)+"</span>"; /* โทนเดียวกันหลายสัญลักษณ์ (เขียว/เขียวมะกอก/เขียวลายทแยง) แยกด้วยค่าสีไม่ได้ ทดสอบภาพจริงพลาด 2/6 จึงไม่เลือกให้ */
   if(z.nz)h+='<div class="w">⚠️ '+esc(nzTxt(z))+"</div>";
-  else if(white)h+='<div class="w">⚠️ มักเป็นถนน แหล่งน้ำ หรือไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+(R&&mt.wh?" · หรือเป็นประเภทพื้นขาวมีกรอบสี"+esc(z.near)+" (ในรายการด้านล่าง) ดูภาพผังว่าจุดอยู่ในกรอบหรือไม่":"")+"</div>";
+  else if(white)h+='<div class="w">⚠️ มักเป็นถนน แหล่งน้ำ หรือไม่กำหนดสี'+(z.near?" สีที่ติดใกล้สุดคือ"+esc(z.near)+" ห่างราว "+z.dist+" ม.":"")+(R&&mt.wh?" · หรือเป็นประเภทพื้นขาวมีกรอบ/ลาย ("+esc(colsOf(m.slice(0,mt.wh)).join(" · "))+") ดูภาพผังว่าจุดอยู่ในกรอบหรือลายนั้นหรือไม่":"")+"</div>";
   else if(z.dist!==null&&z.dist<z.tol&&!(R&&(z.alt?z.alt.indexOf(z.near)>=0:m.some(function(t){return t.g===z.near;}))))h+='<div class="w">⚠️ ห่างพื้นที่สี'+esc(z.near)+" ราว "+z.dist+" ม. อาจอยู่สีนั้น</div>"; /* สีข้างเคียงเป็นสีเดียวกับที่เทียบได้ = ไม่ต้องเตือน */
-  if(R&&name){
+  if(R&&!z.nz&&!pending){var wn=white||mt.amb||mt.how!=="fam"||(z.dist!==null&&z.dist<z.tol),oc=wn?colsOf(zAround(z,R).filter(function(t){return m.indexOf(t)<0;})).filter(function(c){return cs.indexOf(c)<0;}):[]; /* สีอื่นที่มีจริงใกล้จุด แต่ไม่อยู่ในรายการ */
+   if(oc.length)h+='<div class="w">ใกล้จุดนี้ยังมี '+esc(oc.join(" · "))+" ด้วย ดูภาพผังว่าแปลงอยู่ในสีนั้นไหม</div>";}
+  if(R&&(name||m.length)){
    if(m.length){if(mt.how!=="fam")h+='<div class="w">⚠️ สีในภาพผสมกับลายเส้นจนเพี้ยน (อ่านได้ใกล้'+esc(name)+') ระบบเลือกสัญลักษณ์ที่ใกล้สุดของผังนี้ ดูภาพผังยืนยัน</div>';
     if(mt.amb)h+='<div class="w">⚠️ '+AMB+" ระบบไม่เลือกให้ ดูลายและเลขบริเวณในภาพผังว่าแปลงอยู่ประเภทไหน</div>";
     h+="<ul>"+m.map(function(t){return"<li>"+(t.c?esc(t.c)+" ":"")+esc(t.t||"")+(cs.length>1?" <small>("+esc(t.col)+")</small>":"")+"</li>";}).join("")+"</ul>"+(m.length>1?"<small>"+(cs.length===1?"สีนี้":"สีใกล้เคียง")+"มี "+m.length+" ประเภท ต้องเทียบหมายเลขบริเวณกับภาพผัง</small>":"");}
